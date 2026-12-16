@@ -1,0 +1,121 @@
+@import "tailwindcss";
+
+@font-face {
+  font-family: "Helvetica Neue";
+  src: url("/fonts/HelveticaNeue.woff2") format("woff2");
+  font-display: swap;
+}
+@font-face {
+  font-family: "ITC Franklin Gothic STD";
+  src: url("/fonts/ITCFranklinGothicSTD.woff2") format("woff2");
+  font-display: swap;
+}
+
+:root {
+  --torn-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1200 40' preserveAspectRatio='none'%3E%3Cpath d='M0 40 L0.0 12.8 L20.3 14.6 L40.7 6.3 L61.0 4.5 L81.4 6.6 L101.7 6.1 L122.0 13.7 L142.4 6.4 L162.7 12.2 L183.1 15.5 L203.4 8.5 L223.7 18.8 L244.1 17.3 L264.4 6.9 L284.7 5.2 L305.1 7.2 L325.4 8.2 L345.8 16.2 L366.1 18.7 L386.4 17.3 L406.8 7.5 L427.1 17.8 L447.5 15.2 L467.8 8.0 L488.1 16.7 L508.5 10.9 L528.8 13.4 L549.2 9.2 L569.5 21.1 L589.8 5.3 L610.2 17.0 L630.5 11.9 L650.8 11.4 L671.2 3.5 L691.5 12.7 L711.9 9.6 L732.2 13.7 L752.5 18.3 L772.9 17.3 L793.2 10.4 L813.6 11.4 L833.9 18.2 L854.2 6.4 L874.6 10.9 L894.9 18.3 L915.3 20.8 L935.6 20.3 L955.9 21.3 L976.3 11.9 L996.6 19.4 L1016.9 13.4 L1037.3 15.5 L1057.6 3.9 L1078.0 9.5 L1098.3 7.6 L1118.6 12.3 L1139.0 13.6 L1159.3 12.5 L1179.7 15.5 L1200.0 12.8 L1200 40 Z'/%3E%3C/svg%3E");
+}
+
+@theme {
+  --font-helvetica: "Helvetica Neue", sans-serif;
+  --font-franklin: "ITC Franklin Gothic STD", sans-serif;
+  --color-diwa-dark-blue: #00377B;
+  --color-diwa-blue: #034EA2;
+  --color-diwa-light-blue: #2D8ACA;
+  --color-diwa-light-gray: #D1D3D4;
+  --color-diwa-cyan: #00ADDC;
+  --color-diwa-orange: #F68B1F;
+  --color-diwa-green: #00A74C;
+  --color-diwa-magenta: #B61D66;
+  --color-diwa-gold: #FFC72C;
+  --color-wood-light: #B97A3F;
+  --color-wood: #9C6330;
+  --color-wood-dark: #744620;
+  --color-wood-shade: #553216;
+  --animate-float: float 8s ease-in-out infinite alternate;
+  @keyframes float {
+    from { transform: translateX(-1rem); }
+    to { transform: translateX(1rem); }
+  }
+}
+
+@utility brutal {
+  border: 2px solid var(--color-diwa-dark-blue);
+  box-shadow: var(--brutal-offset, 4px) var(--brutal-offset, 4px) 0 var(--color-diwa-dark-blue);
+}
+
+@utility brutal-interactive {
+  &:not(:disabled):hover {
+    translate: -2px -2px;
+    box-shadow: calc(var(--brutal-offset, 4px) + 2px) calc(var(--brutal-offset, 4px) + 2px) 0 var(--color-diwa-dark-blue);
+  }
+  &:not(:disabled):active {
+    translate: var(--brutal-offset, 4px) var(--brutal-offset, 4px);
+    box-shadow: 0 0 0 var(--color-diwa-dark-blue);
+  }
+  &:focus-visible {
+    outline: 3px solid var(--color-diwa-dark-blue);
+    outline-offset: 3px;
+  }
+}
+
+@utility brutal-offset-* {
+  --brutal-offset: calc(--value(integer) * 1px);
+}
+
+@utility drop-brutal {
+  filter: drop-shadow(var(--brutal-offset, 4px) var(--brutal-offset, 4px) 0 var(--color-diwa-dark-blue));
+}
+
+@utility title-outline {
+  -webkit-text-stroke: 0.12em var(--color-diwa-dark-blue);
+  paint-order: stroke fill;
+  filter: drop-shadow(0.06em 0.06em 0 var(--color-diwa-dark-blue));
+}
+
+@utility torn {
+  mask: var(--torn-mask) left bottom / 1200px 100% repeat-x;
+}
+
+@utility sprite-outline-* {
+  filter: drop-shadow(3px 0 0 --value(--color-*)) drop-shadow(-3px 0 0 --value(--color-*)) drop-shadow(0 3px 0 --value(--color-*)) drop-shadow(0 -3px 0 --value(--color-*));
+}
+
+@utility grid-paper {
+  background-image: linear-gradient(var(--grid-color, rgb(0 55 123 / 0.14)) 1px, transparent 1px), linear-gradient(90deg, var(--grid-color, rgb(0 55 123 / 0.14)) 1px, transparent 1px);
+  background-size: 48px 48px;
+}
+@utility grid-paper-* {
+  --grid-color: --value(--color-*);
+}
+
+@utility portrait {
+  border: 2px solid var(--color-diwa-dark-blue);
+  background: color-mix(in srgb, var(--color-diwa-cyan) 35%, white) top / 170% no-repeat;
+}
+
+@utility taped-note {
+  rotate: -1deg;
+  padding: 0.5rem 1rem;
+  border: 2px solid var(--color-diwa-dark-blue);
+  border-radius: 0.25rem;
+  text-align: center;
+  font-size: 0.875rem;
+  line-height: 1.25rem;
+  text-wrap: balance;
+  &::before {
+    content: "";
+    position: absolute;
+    top: -0.625rem;
+    left: 50%;
+    width: 3.25rem;
+    height: 1rem;
+    translate: -50%;
+    rotate: 3deg;
+    background: color-mix(in srgb, var(--color-diwa-cyan) 85%, transparent);
+  }
+}
+
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--color-diwa-light-gray) var(--color-diwa-light-blue);
+}

@@ -1,0 +1,94 @@
+import { useEffect, useId, useRef, useState } from "react";
+import { TbArrowLeft, TbArrowRight } from "react-icons/tb";
+
+import { menuOptions } from "../../data/navInfo";
+import { avatarOf } from "../../data/townData";
+
+import type { User } from "../../types/authTypes";
+
+const tear = "L13 11L9 22L14 35L10 47L12 60L8 72L13 85L10 96";
+const tab = "M10 0L12 10L24 18L30 27L41 34L40 46L44 57L41 68L44 80L40 90L41 101L30 108L25 117L12 124L10 134";
+const townItem = "flex min-h-11 w-full cursor-pointer items-center gap-3.5 rounded-lg px-2.5 font-helvetica font-bold focus-visible:bg-diwa-gold focus-visible:outline-none";
+
+interface SidebarProps {
+  user: User;
+  className?: string;
+}
+
+export default function Sidebar({ user, className = "" }: SidebarProps) {
+  const ref = useRef<HTMLDialogElement>(null);
+  const edgeId = useId();
+  const [open, setOpen] = useState(false);
+  const close = () => setOpen(false);
+
+  useEffect(() => {
+    const dialog = ref.current;
+    if (!dialog) return;
+    if (open && !dialog.open) dialog.showModal();
+    if (!open && dialog.open) dialog.close();
+  }, [open]);
+
+  useEffect(() => {
+    const query = window.matchMedia("(min-width: 64rem)");
+    const handleDesktop = (e: MediaQueryListEvent) => e.matches && setOpen(false);
+    query.addEventListener("change", handleDesktop);
+    return () => query.removeEventListener("change", handleDesktop);
+  }, []);
+
+  const strip = (id: string, position: string) => (
+    <svg aria-hidden="true" strokeWidth="2" strokeLinejoin="round" className={`absolute w-4.5 stroke-diwa-dark-blue ${position}`}>
+      <pattern id={`${edgeId}${id}`} width="18" height="96" patternUnits="userSpaceOnUse">
+        <path d={`M0 0L10 0${tear}L0 96Z`} className="fill-white stroke-none" />
+        <path d={`M10 0${tear}`} className="fill-none" />
+      </pattern>
+      <rect width="18" height="100%" fill={`url(#${edgeId}${id})`} className="stroke-none" />
+    </svg>
+  );
+  const [openEdge, closeEdge] = [
+    { label: "Open the Sidebar", icon: TbArrowRight, expanded: false, position: `fixed left-0 lg:hidden ${className}` },
+    { label: "Close the Sidebar", icon: TbArrowLeft, expanded: true, position: "absolute left-full -ml-2" }
+  ].map(({ label, icon: Icon, expanded, position }) => (
+    <div key={label} className={`pointer-events-none inset-y-0 w-13 text-diwa-dark-blue ${position}`}>
+      <button type="button" onClick={() => setOpen(!expanded)} aria-label={label} aria-expanded={expanded} className="pointer-events-auto absolute top-1/2 left-0 h-25 w-13 -translate-y-1/2 cursor-pointer hover:text-diwa-blue focus-visible:text-diwa-magenta focus-visible:outline-none">
+        <svg aria-hidden="true" viewBox="0 0 52 134" preserveAspectRatio="none" className="drop-brutal brutal-offset-3 size-full overflow-visible">
+          <path d={`${tab}H0V0Z`} className="fill-white" />
+          <path d={tab} strokeWidth="2" strokeLinejoin="round" vectorEffect="non-scaling-stroke" className="fill-none stroke-diwa-dark-blue" />
+        </svg>
+        <Icon size={26} className="absolute top-1/2 left-2 -translate-y-1/2" />
+      </button>
+      {strip(`${expanded}Top`, "top-0 h-[calc(50%-49px)] -scale-y-100")}
+      {strip(`${expanded}Bottom`, "bottom-0 h-[calc(50%-49px)]")}
+    </div>
+  ));
+
+  return (
+    <>
+      {openEdge}
+      <dialog
+        ref={ref}
+        aria-label="Sidebar"
+        onClose={close}
+        onClick={(e) => e.target === e.currentTarget && close()}
+        className="m-0 h-dvh max-h-none w-71 max-w-none overflow-visible bg-transparent p-0 font-franklin text-diwa-dark-blue backdrop:bg-black/60 lg:hidden"
+      >
+        {closeEdge}
+        <nav className="relative flex h-full flex-col overflow-y-auto bg-white pb-6">
+          <div className="flex items-center gap-4 px-5 pt-6 pb-1">
+            <span className="brutal block rounded-lg bg-wood p-2"><span aria-hidden="true" style={{ backgroundImage: `url(${avatarOf(user)})` }} className="portrait block shrink-0 size-19 rounded-xs" /></span>
+            <span>
+              <b className="block font-helvetica text-2xl">{user.name.split(" ")[0]}</b>
+              <span className="block text-diwa-dark-blue/75 capitalize">{user.role.toLowerCase()}</span>
+            </span>
+          </div>
+          <div className="flex flex-col gap-0.5 px-3.5 pt-3.5">
+            <div className="flex items-center gap-2.5 px-2.5 pb-1 text-sm text-diwa-dark-blue/75">
+              Account
+              <span className="h-0.5 flex-1 bg-diwa-light-gray" />
+            </div>
+            {menuOptions.map(({ label, icon: Icon }) => <button key={label} type="button" onClick={close} className={`${townItem} hover:bg-diwa-cyan/10`}><Icon size={22} />{label}</button>)}
+          </div>
+        </nav>
+      </dialog>
+    </>
+  )
+}
