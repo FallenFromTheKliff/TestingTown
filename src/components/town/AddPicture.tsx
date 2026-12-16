@@ -20,7 +20,7 @@ export default function AddPicture({ file, layer, onChoose, onAdd, onClose }: Ad
   const [name, setName] = useState(file.name.replace(/\.\w+$/, ""));
   const [level, setLevel] = useState(layer);
   const [category, setCategory] = useState("");
-  const categories = level === 1 ? ["tiles", "roads"] : ["decoration", "buildings"];
+  const categories = level === 1 ? ["tiles", "roads"] : ["decoration", "buildings", "characters"];
   const fit = picture ? Math.min(1, 192 / picture.width) : 1;
   const size = picture && level > 1 ? { width: Math.round(picture.width * fit), height: Math.round(picture.height * fit) } : { width: 64, height: 64 };
   const cols = Math.ceil(size.width / 64);

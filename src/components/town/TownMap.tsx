@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type CSSProperties, type Dispatch, type KeyboardEventHandler, type PointerEvent, type ReactNode, type Ref, type SetStateAction } from "react";
+import { useEffect, useId, useRef, useState, type CSSProperties, type Dispatch, type PointerEvent, type ReactNode, type Ref, type SetStateAction } from "react";
 
 import { motion, type MotionProps } from "motion/react";
 import { gsap } from "gsap";
@@ -11,7 +11,6 @@ const grass = ["grass-tile", "grass-tile-variant-2", "grass-tile-variant-3"].map
 const corner = (x: number, y: number) => `${(x - y) * 32} ${(x + y) * 16}`;
 const outline = (x: number, y: number, cols: number, rows: number) => `M${corner(x, y)}L${corner(x + cols, y)}L${corner(x + cols, y + rows)}L${corner(x, y + rows)}Z`;
 const none: Record<number, boolean> = {};
-const nobody: Placement[] = [];
 
 interface TownMapProps {
   town: Town;
@@ -25,7 +24,6 @@ interface TownMapProps {
   selected?: string | null;
   spotlight?: boolean;
   ghost?: Omit<Placement, "id" | "x" | "y"> | null;
-  walkers?: Placement[];
   role?: Role;
   groundIn?: MotionProps;
   objectsIn?: MotionProps;
@@ -40,7 +38,7 @@ interface TownMapProps {
   children?: ReactNode;
 }
 
-export default function TownMap({ town, view = homeView, onView, ref, className = "", layer = 0, hidden = none, armed = false, selected, spotlight = false, ghost, walkers = nobody, role, groundIn, objectsIn, visitor, grid = false, onObject, onTile, onMove, onBlocked, onCancel, labels, children }: TownMapProps) {
+export default function TownMap({ town, view = homeView, onView, ref, className = "", layer = 0, hidden = none, armed = false, selected, spotlight = false, ghost, role, groundIn, objectsIn, visitor, grid = false, onObject, onTile, onMove, onBlocked, onCancel, labels, children }: TownMapProps) {
   const groundId = useId();
   const svg = useRef<SVGSVGElement>(null);
   const drag = useRef<{ px: number; py: number; view: View; tile: number[]; target?: string; panning: boolean; moved: boolean } | null>(null);
@@ -146,7 +144,7 @@ export default function TownMap({ town, view = homeView, onView, ref, className 
     const size = footprintOf(object, custom);
     return object.x + object.y + (size.cols + size.rows) / 2 + object.layer / 10;
   };
-  const sprite = (object: Placement, onKeyDown?: KeyboardEventHandler<SVGGElement>) => {
+  const sprite = (object: Placement) => {
     const { id, asset, layer: level, flip } = object;
     const { left, bottom, width, height } = spriteBox(object, custom);
     const { name, src } = assetOf(asset, custom);
@@ -159,14 +157,13 @@ export default function TownMap({ town, view = homeView, onView, ref, className 
       <g
         key={id}
         data-id={id === "ghost" ? undefined : id}
-        data-walker={person ? id : undefined}
         role={person ? "button" : undefined}
         tabIndex={person ? 0 : undefined}
         aria-label={person ? name : undefined}
-        onKeyDown={onKeyDown}
+        onKeyDown={person ? (e) => e.key === "Enter" && onObject?.(id) : undefined}
         className={`outline-none ${look} ${armed || !working || idle || id === "ghost" ? "pointer-events-none" : ""} ${id === "ghost" ? "opacity-70" : ""}`}
       >
-        <image href={src} x={person ? -width / 2 : left - width / 2} y={person ? -height : bottom - height} width={width} height={height} transform={flip ? `translate(${left * 2} 0) scale(-1 1)` : undefined} className={asset in BUILDINGS ? "[clip-path:polygon(50%_0,96%_28%,96%_82%,50%_100%,4%_82%,4%_28%)]" : ""} />
+        <image href={src} x={left - width / 2} y={bottom - height} width={width} height={height} transform={flip ? `translate(${left * 2} 0) scale(-1 1)` : undefined} className={asset in BUILDINGS ? "[clip-path:polygon(50%_0,96%_28%,96%_82%,50%_100%,4%_82%,4%_28%)]" : ""} />
       </g>
     );
   };
@@ -202,11 +199,6 @@ export default function TownMap({ town, view = homeView, onView, ref, className 
     className: "absolute top-1/2 left-1/2 max-w-none overflow-visible will-change-transform"
   };
   const drawn = scenery.filter((item) => item !== lit);
-  walkers.forEach((walker) => {
-    const at = depth(walker);
-    const index = drawn.findIndex((item) => item.depth > at);
-    drawn.splice(index < 0 ? drawn.length : index, 0, { id: walker.id, depth: at, node: sprite(walker, (e) => e.key === "Enter" && onObject?.(walker.id)) });
-  });
 
   return (
     <div

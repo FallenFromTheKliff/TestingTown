@@ -2,7 +2,6 @@ import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { motion, type Variants } from "motion/react";
 import { TbChevronUp, TbHammer } from "react-icons/tb";
 
-import useVillagers from "../hooks/useVillagers";
 import { transitions } from "../animations/transitions";
 import { demoUser as user, menuOptions } from "../data/navInfo";
 import { BUILDINGS, VILLAGERS, assetOf, avatarOf, doorOf, homeView, loadTown, mapBox, opensFor, spriteBox, type Placement, type Town } from "../data/townData";
@@ -25,9 +24,9 @@ export default function Home() {
   const [hinting, setHinting] = useState(true);
   const [menuOpen, setMenuOpen] = useState(false);
   const [building, setBuilding] = useState(false);
-  const { walkers, hold } = useVillagers(town, stage, selected, building);
   const places = town?.objects.filter(({ asset }) => opensFor(asset, user.role)) ?? [];
-  const picked = [...places, ...walkers].find(({ id }) => id === selected);
+  const people = town?.objects.filter(({ asset }) => asset in VILLAGERS) ?? [];
+  const picked = [...places, ...people].find(({ id }) => id === selected);
 
   const enter = (variants: Variants) => ({ variants, initial: "hidden", animate: "visible" });
   const close = () => setSelected(null);
@@ -44,8 +43,7 @@ export default function Home() {
   const popupStyle = picked && { ...anchor(picked, true), "--shift": `${popup.shift}px`, transform: `translate(${popup.flipped ? "-100%" : "0%"}, calc(-50% + var(--shift)))` } as CSSProperties;
 
   const pick = (id: string) => {
-    const found = [...places, ...walkers].find((item) => item.id === id);
-    const object = found && id in VILLAGERS ? { ...found, ...hold(id) } : found;
+    const object = [...places, ...people].find((item) => item.id === id);
     const map = stage.current?.querySelector("svg");
     if (!town || !object || !stage.current || !map) return;
     const { width, cx, cy } = mapBox(town);
@@ -86,8 +84,8 @@ export default function Home() {
 
   return (
     <main className="fixed inset-0 overflow-hidden bg-linear-to-b from-diwa-light-blue to-diwa-blue font-franklin text-diwa-dark-blue">
-      <title>DetachedTown</title>
-      <h1 className="sr-only">DetachedTown</h1>
+      <title>DLT | Builder Test</title>
+      <h1 className="sr-only">DLT | Builder Test</h1>
       <div inert={building} className="contents">
         <motion.div {...enter(transitions.fade({ duration: 0.8, delay: 0.8 }))} className="absolute inset-0">
           <Clouds positions={townClouds} />
@@ -96,7 +94,6 @@ export default function Home() {
           <TownMap
             ref={stage}
             town={town}
-            walkers={walkers}
             role={user.role}
             visitor={picked && picked.asset in BUILDINGS ? { ...doorOf(picked), src: avatarOf(user) } : null}
             groundIn={enter(transitions.slide({ direction: "down", distance: 4, duration: 0.8, delay: 0.2 }))}
@@ -127,7 +124,7 @@ export default function Home() {
               <div className="pointer-events-none absolute inset-0 z-6">
                 {picked.asset in BUILDINGS
                   ? <BuildingSign key={selected} id={picked.asset} name={assetOf(picked.asset, town.custom).name} flipped={popup.flipped} style={popupStyle} onClose={close} />
-                  : <VillagerCard key={selected} id={picked.asset} flipped={popup.flipped} style={popupStyle} onPick={pick} onClose={close} />}
+                  : <VillagerCard key={selected} id={picked.asset} flipped={popup.flipped} style={popupStyle} present={people.map(({ id }) => id)} onPick={pick} onClose={close} />}
               </div>
             )}
           </TownMap>

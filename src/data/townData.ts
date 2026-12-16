@@ -10,7 +10,7 @@ export interface View { x: number; y: number; zoom: number };
 interface Building { name: string; color: string; icon: IconType; tag: string; does: string; heading: string; crumbs: string[]; visit?: boolean; roles?: Role[]; x: number; y: number; flip?: boolean };
 interface Villager { name: string; role: string; image: string; friends: string[] };
 
-const TOWN_VERSION = 5;
+const TOWN_VERSION = 6;
 const MAP_SIZE = 37;
 const CROSSINGS = [11, 24];
 export const LAYERS = [{ level: 3, name: "Top" }, { level: 2, name: "Objects" }, { level: 1, name: "Ground" }];
@@ -64,6 +64,18 @@ const props: [string, string, number, number, number, number][] = [
 
 const ground = (id: string, name: string, category: string, size = 64): [string, Asset] => [id, { name, src: `/assets/baseplate/${id === "intersection" ? id : `${id}-tile`}.svg`, width: size, height: size, category, layer: 1 }];
 
+const people = [
+  ["boy-short-hair", "Boy with short hair"],
+  ["boy-swept-hair", "Boy with swept hair"],
+  ["boy-center-part", "Boy with center part"],
+  ["boy-center-part-glasses", "Boy with glasses"],
+  ["girl-long-hair", "Girl with long hair"],
+  ["girl-pigtails", "Girl with pigtails"],
+  ["girl-pigtails-glasses", "Girl with glasses"]
+];
+
+const character = (name: string, src: string): Asset => ({ name, src, width: 84, height: 84, cols: 1, rows: 1, base: 10, category: "characters", layer: 2 });
+
 const ASSETS: Record<string, Asset> = Object.fromEntries([
   ground("grass", "Grass", "tiles"),
   ground("sidewalk", "Sidewalk", "tiles"),
@@ -72,9 +84,9 @@ const ASSETS: Record<string, Asset> = Object.fromEntries([
   ...Object.entries(BUILDINGS).map(([id, { name, color }]) => [id, { name, src: `/assets/buildings/${color}.png`, width: 215, height: 215, cols: 3, rows: 3, base: 48, category: "buildings", layer: 2 }]),
   ["flower-bed", { name: "Flower bed", src: "/assets/decoration/flower-bed.svg", width: 48, height: 48, base: 10, category: "decoration", layer: 3 }],
   ["flower-bed-small", { name: "Small flower bed", src: "/assets/decoration/flower-bed.svg", width: 36, height: 36, base: 8, category: "decoration", layer: 3 }],
-  ...props.map(([id, name, size, cols, rows, base]) => [id, { name, src: `/assets/decoration/${id}.png`, width: size, height: size, cols, rows, base, category: "decoration", layer: 3 }])
+  ...props.map(([id, name, size, cols, rows, base]) => [id, { name, src: `/assets/decoration/${id}.png`, width: size, height: size, cols, rows, base, category: "decoration", layer: 3 }]),
+  ...people.map(([id, name]) => [id, character(name, `/assets/characters/${id}.png`)])
 ]);
-const character = (name: string, src: string): Asset => ({ name, src, width: 84, height: 84, cols: 1, rows: 1, base: 10, category: "characters", layer: 2 });
 const CHARACTERS: Record<string, Asset> = { ...Object.fromEntries(Object.entries(VILLAGERS).map(([id, { name, image }]) => [id, character(name, `/assets/characters/${image}.png`)])), visitor: character("You", "") };
 
 export const ASSET_IDS = Object.keys(ASSETS);
@@ -183,7 +195,8 @@ const doorway = (town: Town, { x, y, flip }: Placement) => {
 export const createTown = (): Town => {
   const buildings = Object.entries(BUILDINGS).map(([asset, { x, y, flip }]) => ({ id: asset, asset, x, y, layer: 2, flip }));
   const town: Town = { version: TOWN_VERSION, cols: MAP_SIZE, rows: MAP_SIZE, tiles: {}, objects: [...buildings, ...scenery.map(([asset, x, y, flip]) => ({ id: `${asset}-${x}-${y}`, asset, x, y, layer: 3, flip }))] };
-  return { ...town, tiles: Object.fromEntries([...plaza, ...buildings.flatMap((building) => doorway(town, building))].map(([x, y]) => [`${x},${y}`, "sidewalk"])) };
+  const paved = { ...town, tiles: Object.fromEntries([...plaza, ...buildings.flatMap((building) => doorway(town, building))].map(([x, y]) => [`${x},${y}`, "sidewalk"])) };
+  return { ...paved, objects: [...paved.objects, ...spawnVillagers(paved)] };
 };
 
 const lanes = (size: number) => [0, size - 1, ...CROSSINGS.flatMap((line) => [line - 1, line + 2])];
@@ -203,25 +216,6 @@ export const walkGrid = (town: Town) => {
   return grid;
 };
 
-export const routeFrom = (grid: Set<string>, start: string, avoid: Set<string>) => {
-  const back = new Map([[start, ""]]);
-  const steps = new Map([[start, 0]]);
-  const queue = [start];
-  for (const key of queue) {
-    const [x, y] = key.split(",").map(Number);
-    for (const next of [`${x + 1},${y}`, `${x - 1},${y}`, `${x},${y + 1}`, `${x},${y - 1}`]) {
-      if (!grid.has(next) || back.has(next)) continue;
-      back.set(next, key);
-      steps.set(next, steps.get(key)! + 1);
-      queue.push(next);
-    }
-  }
-  const ends = queue.filter((key) => steps.get(key)! >= 4 && steps.get(key)! <= 18 && !avoid.has(key));
-  const route = [];
-  for (let key = ends[Math.floor(Math.random() * ends.length)] ?? ""; key && key !== start; key = back.get(key)!) route.unshift(key.split(",").map(Number));
-  return route.map(([x, y]) => ({ x, y }));
-};
-
 export const spawnVillagers = (town: Town, grid = walkGrid(town)): Placement[] => {
   const spots = [...grid].filter((key) => groundAt(town, ...key.split(",").map(Number) as [number, number]) === "sidewalk");
   return Object.keys(VILLAGERS).flatMap((id, index, all) => {
@@ -235,9 +229,9 @@ export const readTown = (text: string): Town | null => {
     const town: Town = JSON.parse(text);
     const custom = town.custom ?? {};
     const sized = town.version === TOWN_VERSION && [town.cols, town.rows].every((size) => Number.isInteger(size) && size >= 4 && size <= 64);
-    const pictures = Object.entries(custom).every(([id, { src }]) => id in ASSETS ? !src : src?.startsWith("data:image/"));
+    const pictures = Object.entries(custom).every(([id, { src }]) => id in ASSETS || id in VILLAGERS ? !src : src?.startsWith("data:image/"));
     const unique = new Set(town.objects.map(({ id }) => id)).size === town.objects.length;
-    const placed = town.objects.every((object) => [object.x, object.y].every(Number.isInteger) && [2, 3].includes(object.layer) && (object.asset in ASSETS || object.asset in custom) && !blockedBy(town, object));
+    const placed = town.objects.every((object) => [object.x, object.y].every(Number.isInteger) && [2, 3].includes(object.layer) && (object.asset in ASSETS || object.asset in VILLAGERS || object.asset in custom) && !blockedBy(town, object));
     return sized && pictures && unique && placed && town.tiles ? town : null;
   } catch {
     return null;

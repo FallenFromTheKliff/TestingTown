@@ -9,12 +9,14 @@ interface VillagerCardProps {
   id: string;
   flipped: boolean;
   style: CSSProperties;
+  present: string[];
   onPick: (id: string) => void;
   onClose: () => void;
 }
 
-export default function VillagerCard({ id, flipped, style, onPick, onClose }: VillagerCardProps) {
-  const { name, role, friends } = VILLAGERS[id];
+export default function VillagerCard({ id, flipped, style, present, onPick, onClose }: VillagerCardProps) {
+  const { name, role } = VILLAGERS[id];
+  const friends = VILLAGERS[id].friends.filter((friend) => present.includes(friend));
 
   return (
     <aside aria-label={name} style={style} className="brutal brutal-offset-6 pointer-events-auto absolute w-82.5 rounded-xl bg-white p-5 max-md:top-auto! max-md:right-5! max-md:bottom-5! max-md:left-4! max-md:w-auto max-md:transform-none!">

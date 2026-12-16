@@ -55,7 +55,7 @@ export default function TownBuilder({ town, onChange, onClose }: TownBuilderProp
   const armed = tool ? assetOf(tool, custom) : null;
   const isCustom = assetId?.startsWith("custom-");
   const alert = blocked || warning;
-  const categories = ["all", ...(layer === 1 ? ["tiles", "roads"] : ["buildings", "decoration"]), "custom"];
+  const categories = ["all", ...(layer === 1 ? ["tiles", "roads"] : ["buildings", "decoration", "characters"]), "custom"];
   const choices = [...ASSET_IDS, ...Object.keys(custom ?? {}).filter((id) => id.startsWith("custom-"))]
     .map((id) => ({ id, ...assetOf(id, custom) }))
     .filter((item) => (layer === 1) === (item.layer === 1) && (category === "all" || (category === "custom" ? item.id.startsWith("custom-") : item.category === category)))
