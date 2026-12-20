@@ -3,14 +3,17 @@ import { useEffect, useId, useRef, useState, type CSSProperties, type Dispatch, 
 import { motion, type MotionProps } from "motion/react";
 import { gsap } from "gsap";
 
-import { BUILDINGS, VILLAGERS, assetOf, blockedBy, crossingsOf, footprintOf, groundAt, homeView, mapBox, opensFor, spriteBox, zoomView, type Placement, type Town, type View } from "../../data/townData";
+import { BUILDINGS, VILLAGERS, assetOf, blockedBy, footprintOf, groundOf, homeView, mapBox, opensFor, rimOf, spriteBox, tileOf, zoomView, type Placement, type Theme, type Town, type View } from "../../data/townData";
 
 import type { Role } from "../../types/authTypes";
 
-const grass = ["grass-tile", "grass-tile-variant-2", "grass-tile-variant-3"].map((name) => `/assets/baseplate/${name}.svg`);
 const corner = (x: number, y: number) => `${(x - y) * 32} ${(x + y) * 16}`;
 const outline = (x: number, y: number, cols: number, rows: number) => `M${corner(x, y)}L${corner(x + cols, y)}L${corner(x + cols, y + rows)}L${corner(x, y + rows)}Z`;
 const none: Record<number, boolean> = {};
+const glows = {
+  neobrutalist: { picked: "sprite-outline-diwa-gold", hover: "cursor-pointer hover:sprite-outline-diwa-gold focus-visible:sprite-outline-diwa-gold" },
+  minimalist: { picked: "sprite-outline-diwa-cyan", hover: "cursor-pointer hover:sprite-outline-diwa-cyan focus-visible:sprite-outline-diwa-cyan" }
+};
 
 interface TownMapProps {
   town: Town;
@@ -29,6 +32,7 @@ interface TownMapProps {
   objectsIn?: MotionProps;
   visitor?: { x: number; y: number; src: string } | null;
   grid?: boolean;
+  theme?: Theme;
   onObject?: (id: string) => void;
   onTile?: (x: number, y: number) => void;
   onMove?: (id: string, x: number, y: number) => void;
@@ -38,7 +42,7 @@ interface TownMapProps {
   children?: ReactNode;
 }
 
-export default function TownMap({ town, view = homeView, onView, ref, className = "", layer = 0, hidden = none, armed = false, selected, spotlight = false, ghost, role, groundIn, objectsIn, visitor, grid = false, onObject, onTile, onMove, onBlocked, onCancel, labels, children }: TownMapProps) {
+export default function TownMap({ town, view = homeView, onView, ref, className = "", layer = 0, hidden = none, armed = false, selected, spotlight = false, ghost, role, groundIn, objectsIn, visitor, grid = false, theme = "neobrutalist", onObject, onTile, onMove, onBlocked, onCancel, labels, children }: TownMapProps) {
   const groundId = useId();
   const svg = useRef<SVGSVGElement>(null);
   const drag = useRef<{ px: number; py: number; view: View; tile: number[]; target?: string; panning: boolean; moved: boolean } | null>(null);
@@ -51,6 +55,7 @@ export default function TownMap({ town, view = homeView, onView, ref, className 
   const box = mapBox(town);
   const visitorAt = visitor ? `${visitor.x},${visitor.y}` : "";
   const clickable = Boolean(onObject);
+  const glow = glows[theme];
 
   useEffect(() => {
     const track = (e: KeyboardEvent) => { if (e.code === "Space") space.current = e.type === "keydown"; };
@@ -152,7 +157,7 @@ export default function TownMap({ town, view = homeView, onView, ref, className 
     const person = asset in VILLAGERS;
     const idle = !layer && !person && !opensFor(asset, role);
     const picked = selected === id || held?.id === id;
-    const look = held?.id === id && blockedBy(town, held) ? "opacity-75 sprite-outline-diwa-magenta" : picked ? "sprite-outline-diwa-gold" : !working ? "opacity-35" : clickable && !armed && !idle ? "cursor-pointer hover:sprite-outline-diwa-gold focus-visible:sprite-outline-diwa-gold" : "";
+    const look = held?.id === id && blockedBy(town, held) ? "opacity-75 sprite-outline-diwa-magenta" : picked ? glow.picked : !working ? "opacity-35" : clickable && !armed && !idle ? glow.hover : "";
     return (
       <g
         key={id}
@@ -168,23 +173,13 @@ export default function TownMap({ town, view = homeView, onView, ref, className 
     );
   };
 
-  const paths: Record<string, string> = { [grass[0]]: "" };
-  if (!hidden[1]) for (let y = 0; y < rows; y++) for (let x = 0; x < cols; x++) {
-    const tile = groundAt(town, x, y);
-    const src = tile === "grass" ? grass[(x * 7 + y * 13) % 3] : assetOf(tile === "intersection" ? "road" : tile, custom).src;
-    paths[src] = `${paths[src] ?? ""}M${x * 64} ${y * 64}h64v64h-64z`;
-  }
-  const wave = (n: number) => 36 + Math.sin(n * 1.9) * 9 + Math.sin(n * 4.7) * 6;
-  const rim = `M${[
-    ...Array.from({ length: cols + 1 }, (_, i) => `${i * 64} ${-wave(i)}`),
-    ...Array.from({ length: rows + 1 }, (_, i) => `${cols * 64 + wave(i + 9)} ${i * 64}`),
-    ...Array.from({ length: cols + 1 }, (_, i) => `${(cols - i) * 64} ${rows * 64 + wave(i + 5)}`),
-    ...Array.from({ length: rows + 1 }, (_, i) => `${-wave(i + 3)} ${(rows - i) * 64}`)
-  ].join("L")}Z`;
-  const lines = [
+  const flat = theme === "minimalist";
+  const ground = groundOf(town, theme);
+  const rim = rimOf(town, flat);
+  const lines = grid ? [
     ...Array.from({ length: cols + 1 }, (_, i) => `M${corner(i, 0)}L${corner(i, rows)}`),
     ...Array.from({ length: rows + 1 }, (_, i) => `M${corner(0, i)}L${corner(cols, i)}`)
-  ].join("");
+  ].join("") : "";
   const preview = ghost && hover ? { ...ghost, id: "ghost", x: hover[0], y: hover[1] } : null;
   const focus = held ?? preview ?? (layer ? town.objects.find(({ id }) => id === selected) : undefined);
   const focusSize = focus && footprintOf(focus, custom);
@@ -220,27 +215,41 @@ export default function TownMap({ town, view = homeView, onView, ref, className 
           <svg ref={svg} {...frame}>
             {hidden[1] ? <path d={outline(0, 0, cols, rows)} vectorEffect="non-scaling-stroke" strokeWidth="2" strokeDasharray="8 6" className="fill-current/10 stroke-current/60" /> : (
               <>
-                <path d={rim} transform="matrix(0.5 0.25 -0.5 0.25 0 14)" vectorEffect="non-scaling-stroke" strokeWidth="2" strokeLinejoin="round" className="fill-diwa-green stroke-diwa-dark-blue" />
+                {flat ? (
+                  <>
+                    <path d={rim.soil} className="fill-flat-soil" />
+                    <path d={rim.grass} className="fill-flat-lawn-dark" />
+                    <path d={rim.top} className="fill-flat-lawn" />
+                  </>
+                ) : (
+                  <>
+                    <path d={rim.top} strokeWidth="4" strokeLinejoin="round" className="fill-none stroke-town-ink" />
+                    <path d={rim.soil} strokeWidth="4" strokeLinejoin="round" paintOrder="stroke" className="fill-town-soil stroke-town-ink" />
+                    <path d={rim.grass} strokeWidth="4" strokeLinejoin="round" paintOrder="stroke" className="fill-town-lawn-dark stroke-town-ink" />
+                    <path d={rim.stones} strokeWidth="2" strokeLinejoin="round" className="fill-diwa-light-gray stroke-town-ink" />
+                    <path d={rim.top} className="fill-town-lawn" />
+                  </>
+                )}
                 <g transform="matrix(0.5 0.25 -0.5 0.25 0 0)">
-                  {Object.entries(paths).map(([src, d], index) => (
-                    <g key={src}>
-                      <pattern id={`${groundId}${index}`} width="64" height="64" patternUnits="userSpaceOnUse"><image href={src} width="64" height="64" preserveAspectRatio="none" /></pattern>
-                      {src === grass[0] && <path d={rim} fill={`url(#${groundId}${index})`} />}
+                  {ground.tiles.map(({ src, turns, d }, index) => (
+                    <g key={`${src}${turns}`}>
+                      <pattern id={`${groundId}${index}`} width="64" height="64" patternUnits="userSpaceOnUse" patternTransform={`rotate(${turns * 90} 32 32)`}><image href={src} width="64" height="64" preserveAspectRatio="none" /></pattern>
                       <path d={d} fill={`url(#${groundId}${index})`} stroke={`url(#${groundId}${index})`} />
                     </g>
                   ))}
-                  {crossingsOf(town).map(([x, y]) => <image key={`${x},${y}`} href={assetOf("intersection").src} x={x * 64} y={y * 64} width="128" height="128" />)}
+                  {flat ? <path d={ground.edges} vectorEffect="non-scaling-stroke" strokeWidth="1.25" strokeLinecap="square" className="fill-none stroke-town-ink/35" /> : <path d={ground.edges} strokeWidth="5.5" strokeLinecap="square" className="fill-none stroke-town-ink" />}
+                  {ground.crossings.map(([x, y]) => <image key={`${x},${y}`} href={tileOf("intersection", theme)} x={x * 64} y={y * 64} width="128" height="128" />)}
                 </g>
               </>
             )}
             {grid && <path d={lines} strokeWidth="1.5" className={`fill-none ${hidden[1] ? "stroke-current/35" : "stroke-diwa-dark-blue/45"}`} />}
-            {focus && focusSize && <path d={outline(focus.x, focus.y, focusSize.cols, focusSize.rows)} strokeWidth="4" strokeLinejoin="round" className={focusBlocked ? "fill-diwa-magenta/55 stroke-diwa-magenta" : "fill-diwa-gold/50 stroke-diwa-gold"} />}
+            {focus && focusSize && <path d={outline(focus.x, focus.y, focusSize.cols, focusSize.rows)} strokeWidth="4" strokeLinejoin="round" className={focusBlocked ? "fill-diwa-magenta/55 stroke-diwa-magenta" : flat ? "fill-diwa-cyan/30 stroke-diwa-cyan" : "fill-diwa-gold/50 stroke-diwa-gold"} />}
           </svg>
         </motion.div>
         <motion.div {...objectsIn} className="absolute inset-0">
           <svg {...frame}>
             {drawn.map(({ node }) => node)}
-            {lit && <rect x={box.x - 4000} y={box.y - 4000} width={box.width + 8000} height={box.height + 8000} className="pointer-events-none fill-black/45" />}
+            {lit && <rect x={box.x - 4000} y={box.y - 4000} width={box.width + 8000} height={box.height + 8000} className={`pointer-events-none ${flat ? "fill-black/15" : "fill-black/45"}`} />}
             {lit?.node}
             {visitor && guest && <g ref={arrival} className="pointer-events-none"><image href={visitor.src} x={guest.left - guest.width / 2} y={guest.bottom - guest.height} width={guest.width} height={guest.height} /></g>}
           </svg>

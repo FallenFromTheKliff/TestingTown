@@ -48,7 +48,7 @@ export default function AddPicture({ file, layer, onChoose, onAdd, onClose }: Ad
         e.preventDefault();
         onClose();
       }}
-      className={`${townStyles.dialog} max-w-110`}
+      className={`${townStyles.dialog} max-w-110 minimal:max-md:mb-0 minimal:max-md:w-full minimal:max-md:max-w-none minimal:max-md:rounded-b-none`}
     >
       <button type="button" onClick={onClose} aria-label="Close" className={`${townStyles.close} absolute top-2 right-2`}><TbX size={22} /></button>
       <h2 className="font-helvetica text-2xl font-bold">Add a picture</h2>
@@ -60,7 +60,7 @@ export default function AddPicture({ file, layer, onChoose, onAdd, onClose }: Ad
       )}
       {picture && (
         <>
-          <div className="mt-3.5 grid h-42.5 place-items-center rounded-xl border-2 border-diwa-dark-blue bg-diwa-cyan/10"><img src={picture.src} alt={name} className="h-36 max-w-full object-contain" /></div>
+          <div className="mt-3.5 grid h-42.5 place-items-center rounded-xl border-2 border-diwa-dark-blue bg-diwa-cyan/10 minimal:border-0 minimal:bg-diwa-dark-blue/5"><img src={picture.src} alt={name} className="h-36 max-w-full object-contain" /></div>
           <p className="mt-2.5 mb-3.5 flex justify-between text-sm"><b className="font-helvetica">{picture.width} × {picture.height} px</b>{cols} × {rows} {cols * rows === 1 ? "tile" : "tiles"}</p>
           <div className="grid grid-cols-2 gap-3 text-sm">
             <label>Asset name<input value={name} onChange={(e) => setName(e.target.value)} className={field} /></label>

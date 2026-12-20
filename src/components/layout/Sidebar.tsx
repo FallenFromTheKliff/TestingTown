@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState } from "react";
-import { TbArrowLeft, TbArrowRight } from "react-icons/tb";
+import { TbArrowLeft, TbArrowRight, TbMenu2, TbX } from "react-icons/tb";
 
 import { menuOptions } from "../../data/navInfo";
 import { avatarOf } from "../../data/townData";
@@ -8,7 +8,7 @@ import type { User } from "../../types/authTypes";
 
 const tear = "L13 11L9 22L14 35L10 47L12 60L8 72L13 85L10 96";
 const tab = "M10 0L12 10L24 18L30 27L41 34L40 46L44 57L41 68L44 80L40 90L41 101L30 108L25 117L12 124L10 134";
-const townItem = "flex min-h-11 w-full cursor-pointer items-center gap-3.5 rounded-lg px-2.5 font-helvetica font-bold focus-visible:bg-diwa-gold focus-visible:outline-none";
+const townItem = "flex min-h-11 w-full cursor-pointer items-center gap-3.5 rounded-lg px-2.5 font-helvetica font-bold focus-visible:bg-diwa-gold focus-visible:outline-none minimal:focus-visible:bg-diwa-cyan/15";
 
 interface SidebarProps {
   user: User;
@@ -48,7 +48,7 @@ export default function Sidebar({ user, className = "" }: SidebarProps) {
     { label: "Open the Sidebar", icon: TbArrowRight, expanded: false, position: `fixed left-0 lg:hidden ${className}` },
     { label: "Close the Sidebar", icon: TbArrowLeft, expanded: true, position: "absolute left-full -ml-2" }
   ].map(({ label, icon: Icon, expanded, position }) => (
-    <div key={label} className={`pointer-events-none inset-y-0 w-13 text-diwa-dark-blue ${position}`}>
+    <div key={label} className={`pointer-events-none inset-y-0 w-13 text-diwa-dark-blue minimal:hidden ${position}`}>
       <button type="button" onClick={() => setOpen(!expanded)} aria-label={label} aria-expanded={expanded} className="pointer-events-auto absolute top-1/2 left-0 h-25 w-13 -translate-y-1/2 cursor-pointer hover:text-diwa-blue focus-visible:text-diwa-magenta focus-visible:outline-none">
         <svg aria-hidden="true" viewBox="0 0 52 134" preserveAspectRatio="none" className="drop-brutal brutal-offset-3 size-full overflow-visible">
           <path d={`${tab}H0V0Z`} className="fill-white" />
@@ -64,17 +64,19 @@ export default function Sidebar({ user, className = "" }: SidebarProps) {
   return (
     <>
       {openEdge}
+      <button type="button" onClick={() => setOpen(true)} aria-label="Open the Sidebar" aria-expanded={open} className="pointer-events-auto fixed top-4.5 left-4.5 hidden size-11 cursor-pointer place-items-center rounded-full bg-white text-diwa-dark-blue shadow-[0_1px_3px_rgb(0_55_123/0.16)] hover:bg-diwa-cyan/10 focus-visible:outline-3 focus-visible:outline-diwa-cyan minimal:grid lg:hidden!"><TbMenu2 size={22} /></button>
       <dialog
         ref={ref}
         aria-label="Sidebar"
         onClose={close}
         onClick={(e) => e.target === e.currentTarget && close()}
-        className="m-0 h-dvh max-h-none w-71 max-w-none overflow-visible bg-transparent p-0 font-franklin text-diwa-dark-blue backdrop:bg-black/60 lg:hidden"
+        className="m-0 h-dvh max-h-none w-71 max-w-none overflow-visible bg-transparent p-0 font-franklin text-diwa-dark-blue backdrop:bg-black/60 minimal:backdrop:bg-diwa-dark-blue/35 lg:hidden"
       >
         {closeEdge}
         <nav className="relative flex h-full flex-col overflow-y-auto bg-white pb-6">
+          <button type="button" onClick={close} aria-label="Close the Sidebar" className="absolute top-4 right-4 hidden size-11 cursor-pointer place-items-center rounded-full bg-diwa-dark-blue/5 hover:bg-diwa-cyan/10 minimal:grid"><TbX size={22} /></button>
           <div className="flex items-center gap-4 px-5 pt-6 pb-1">
-            <span className="brutal block rounded-lg bg-wood p-2"><span aria-hidden="true" style={{ backgroundImage: `url(${avatarOf(user)})` }} className="portrait block shrink-0 size-19 rounded-xs" /></span>
+            <span className="brutal block rounded-lg bg-wood p-2 minimal:bg-transparent minimal:p-0 minimal:shadow-none!"><span aria-hidden="true" style={{ backgroundImage: `url(${avatarOf(user)})` }} className="portrait block shrink-0 size-19 rounded-xs minimal:size-14" /></span>
             <span>
               <b className="block font-helvetica text-2xl">{user.name.split(" ")[0]}</b>
               <span className="block text-diwa-dark-blue/75 capitalize">{user.role.toLowerCase()}</span>

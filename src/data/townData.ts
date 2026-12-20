@@ -7,6 +7,7 @@ export interface Placement { id: string; asset: string; x: number; y: number; la
 export interface Asset { name: string; src: string; width: number; height: number; category: string; layer: number; cols?: number; rows?: number; base?: number; scale?: number };
 export interface Town { version: number; cols: number; rows: number; objects: Placement[]; tiles: Record<string, string>; custom?: Record<string, Partial<Asset>> };
 export interface View { x: number; y: number; zoom: number };
+export type Theme = "neobrutalist" | "minimalist";
 interface Building { name: string; color: string; icon: IconType; tag: string; does: string; heading: string; crumbs: string[]; visit?: boolean; roles?: Role[]; x: number; y: number; flip?: boolean };
 interface Villager { name: string; role: string; image: string; friends: string[] };
 
@@ -62,7 +63,9 @@ const props: [string, string, number, number, number, number][] = [
   ["lamp-tapered", "Tapered lamp", 116, 1, 1, 5]
 ];
 
-const ground = (id: string, name: string, category: string, size = 64): [string, Asset] => [id, { name, src: `/assets/baseplate/${id === "intersection" ? id : `${id}-tile`}.svg`, width: size, height: size, category, layer: 1 }];
+const tileSrc = (file: string, theme: Theme = "neobrutalist") => `/assets/baseplate/${theme}/${file}.svg`;
+const plainTiles: Record<string, string> = { grass: "grass-tile", sidewalk: "sidewalk-tile", walkway: "sidewalk-tile", road: "road-tile", intersection: "intersection" };
+const ground = (id: string, name: string, category: string, size = 64, file = `${id}-tile`): [string, Asset] => [id, { name, src: tileSrc(file), width: size, height: size, category, layer: 1 }];
 
 const people = [
   ["boy-short-hair", "Boy with short hair"],
@@ -79,8 +82,9 @@ const character = (name: string, src: string): Asset => ({ name, src, width: 84,
 const ASSETS: Record<string, Asset> = Object.fromEntries([
   ground("grass", "Grass", "tiles"),
   ground("sidewalk", "Sidewalk", "tiles"),
+  ground("walkway", "Walkway", "tiles"),
   ground("road", "Road", "roads"),
-  ground("intersection", "Intersection", "roads", 128),
+  ground("intersection", "Intersection", "roads", 128, "road-crosswalk-tile"),
   ...Object.entries(BUILDINGS).map(([id, { name, color }]) => [id, { name, src: `/assets/buildings/${color}.png`, width: 215, height: 215, cols: 3, rows: 3, base: 48, category: "buildings", layer: 2 }]),
   ["flower-bed", { name: "Flower bed", src: "/assets/decoration/flower-bed.svg", width: 48, height: 48, base: 10, category: "decoration", layer: 3 }],
   ["flower-bed-small", { name: "Small flower bed", src: "/assets/decoration/flower-bed.svg", width: 36, height: 36, base: 8, category: "decoration", layer: 3 }],
@@ -99,6 +103,8 @@ export const assetOf = (id: string, custom: Town["custom"] = {}) => {
   const rows = asset.rows ? span(asset.rows) : Math.min(cols, span(asset.height / 64));
   return { ...asset, scale, cols, rows, width: asset.width * scale, height: asset.height * scale, base: (asset.base ?? 0) * scale };
 };
+
+export const tileOf = (id: string, theme: Theme, custom?: Town["custom"]) => theme === "minimalist" && id in plainTiles ? tileSrc(plainTiles[id], theme) : assetOf(id, custom).src;
 
 export const footprintOf = ({ asset, flip }: Pick<Placement, "asset" | "flip">, custom?: Town["custom"]) => {
   const size = assetOf(asset, custom);
@@ -132,11 +138,76 @@ export const groundAt = ({ tiles, custom, cols, rows }: Town, x: number, y: numb
   return near(0, 1) ? "road" : near(-1, 2) || Math.min(x, y, cols - 1 - x, rows - 1 - y) === 0 ? "sidewalk" : "grass";
 };
 
+const corners = (x: number, y: number) => [[x, y], [x + 1, y], [x, y + 1], [x + 1, y + 1]];
 export const crossingsOf = (town: Town) => {
-  const corners = (x: number, y: number) => [[x, y], [x + 1, y], [x, y + 1], [x + 1, y + 1]];
   const natural = CROSSINGS.flatMap((x) => CROSSINGS.map((y) => [x, y])).filter(([x, y]) => corners(x, y).every(([a, b]) => !town.tiles[`${a},${b}`]));
   const painted = Object.entries(town.tiles).filter(([, tile]) => tile === "intersection").map(([key]) => key.split(",").map(Number)).filter(([x, y]) => corners(x, y).slice(1).every(([a, b]) => town.tiles[`${a},${b}`] === "road"));
   return [...natural, ...painted].filter(([x, y]) => x + 1 < town.cols && y + 1 < town.rows);
+};
+
+export const groundOf = (town: Town, theme: Theme) => {
+  const { cols, rows, custom } = town;
+  const plain = theme === "minimalist";
+  const crossings = crossingsOf(town);
+  const crossed = new Set(crossings.flatMap(([x, y]) => corners(x, y).map(String)));
+  const surfaceAt = (x: number, y: number) => {
+    const tile = groundAt(town, x, y);
+    return tile === "walkway" ? "grass" : tile === "intersection" ? "road" : tile;
+  };
+  const roadArt = (x: number, y: number): [string, number] => {
+    const sides = [[x, y + 1], [x - 1, y], [x, y - 1], [x + 1, y]];
+    const crossing = sides.findIndex((side) => crossed.has(String(side)));
+    if (crossed.has(`${x},${y}`)) return ["road-tile", 0];
+    if (crossing >= 0) return ["road-crosswalk-tile", crossing % 2];
+    const [south, west, north, east] = sides.map(([a, b]) => surfaceAt(a, b) === "road");
+    const across = (west || east) && north !== south;
+    const down = (north || south) && west !== east;
+    if (across === down || (across ? x : y) % 2) return ["road-tile", 0];
+    return ["road-lane-tile", across ? south ? 0 : 2 : west ? 1 : 3];
+  };
+  const artOf = (x: number, y: number): [string, number] => {
+    const tile = groundAt(town, x, y);
+    if (plain) {
+      const [file, turns] = tile === "road" ? roadArt(x, y) : ["", 0];
+      if (file === "road-crosswalk-tile") return [tileSrc(file, theme), turns];
+      return [tile === "grass" ? tileSrc(["grass-tile", "grass-tile-variant-2", "grass-tile-variant-3"][(x * 7 + y * 13) % 3], theme) : tileOf(tile === "intersection" ? "road" : tile, theme, custom), 0];
+    }
+    if (tile === "grass") return [tileSrc((x + y) % 2 ? "grass-tile-variant-2" : x % 6 === 4 && y % 6 === 4 ? "grass-tile-variant-3" : "grass-tile"), 0];
+    if (tile === "sidewalk" && (x + y * 2) % 7 === 0) return [tileSrc("sidewalk-tile-variant-2"), 0];
+    if (surfaceAt(x, y) !== "road") return [assetOf(tile, custom).src, 0];
+    const [file, turns] = roadArt(x, y);
+    return [tileSrc(file), turns];
+  };
+  const tiles: Record<string, { src: string; turns: number; d: string }> = {};
+  let edges = plain ? "" : `M0 0H${cols * 64}V${rows * 64}H0Z`;
+  for (let y = 0; y < rows; y++) for (let x = 0; x < cols; x++) {
+    const [src, turns] = artOf(x, y);
+    const tile = tiles[`${src}${turns}`] ??= { src, turns, d: "" };
+    tile.d += `M${x * 64} ${y * 64}h64v64h-64z`;
+    if (x && surfaceAt(x, y) !== surfaceAt(x - 1, y)) edges += `M${x * 64} ${y * 64}v64`;
+    if (y && surfaceAt(x, y) !== surfaceAt(x, y - 1)) edges += `M${x * 64} ${y * 64}h64`;
+  }
+  return { tiles: Object.values(tiles), edges, crossings: plain ? crossings : [] };
+};
+
+const wave = (n: number) => 36 + Math.sin(n * 1.9) * 9 + Math.sin(n * 4.7) * 6;
+export const rimOf = ({ cols, rows }: Town, straight = false) => {
+  const [w, h] = [cols * 64 + 36, rows * 64 + 36];
+  const plan = straight ? [[[-36, -36], [w, -36]], [[w, -36], [w, h]], [[w, h], [-36, h]], [[-36, h], [-36, -36]]] : [
+    Array.from({ length: cols + 1 }, (_, i) => [i * 64, -wave(i)]),
+    Array.from({ length: rows + 1 }, (_, i) => [cols * 64 + wave(i + 9), i * 64]),
+    Array.from({ length: cols + 1 }, (_, i) => [(cols - i) * 64, rows * 64 + wave(i + 5)]),
+    Array.from({ length: rows + 1 }, (_, i) => [-wave(i + 3), (rows - i) * 64])
+  ];
+  const [back, right, front, left] = plan.map((edge) => edge.map(([x, y]) => [(x - y) / 2, (x + y) / 4]));
+  const cut = [back.at(-1)!, ...right, ...front, left[0]];
+  const side = (depth: number) => `M${[...cut, ...cut.toReversed().map(([x, y]) => [x, y + depth])].join("L")}Z`;
+  return {
+    top: `M${[...back, ...right, ...front, ...left].join("L")}Z`,
+    grass: side(11),
+    soil: side(32),
+    stones: [right, front].flatMap((edge) => edge.filter((_, i) => i % 4 === 2)).map(([x, y]) => `M${x - 8} ${y + 22}l4-5h8l4 5-4 5h-8Z`).join("")
+  };
 };
 
 export const paintTile = (town: Town, tile: string, x: number, y: number): Town => {
@@ -195,7 +266,7 @@ const doorway = (town: Town, { x, y, flip }: Placement) => {
 export const createTown = (): Town => {
   const buildings = Object.entries(BUILDINGS).map(([asset, { x, y, flip }]) => ({ id: asset, asset, x, y, layer: 2, flip }));
   const town: Town = { version: TOWN_VERSION, cols: MAP_SIZE, rows: MAP_SIZE, tiles: {}, objects: [...buildings, ...scenery.map(([asset, x, y, flip]) => ({ id: `${asset}-${x}-${y}`, asset, x, y, layer: 3, flip }))] };
-  const paved = { ...town, tiles: Object.fromEntries([...plaza, ...buildings.flatMap((building) => doorway(town, building))].map(([x, y]) => [`${x},${y}`, "sidewalk"])) };
+  const paved = { ...town, tiles: Object.fromEntries([...plaza.map(([x, y]) => [`${x},${y}`, "sidewalk"]), ...buildings.flatMap((building) => doorway(town, building)).map(([x, y]) => [`${x},${y}`, "walkway"])]) };
   return { ...paved, objects: [...paved.objects, ...spawnVillagers(paved)] };
 };
 
@@ -210,7 +281,7 @@ export const walkGrid = (town: Town) => {
   const grid = new Set<string>();
   for (let y = 0; y < town.rows; y++) for (let x = 0; x < town.cols; x++) {
     const ground = groundAt(town, x, y);
-    const open = ground === "sidewalk" || ground === "road" && (crosswalk(x, y, town.rows) || crosswalk(y, x, town.cols));
+    const open = ground === "sidewalk" || ground === "walkway" || ground === "road" && (crosswalk(x, y, town.rows) || crosswalk(y, x, town.cols));
     if (open && !taken.has(`${x},${y}`)) grid.add(`${x},${y}`);
   }
   return grid;

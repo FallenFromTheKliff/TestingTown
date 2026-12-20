@@ -1,5 +1,7 @@
 @import "tailwindcss";
 
+@custom-variant minimal (&:where([data-theme="minimalist"], [data-theme="minimalist"] *));
+
 @font-face {
   font-family: "Helvetica Neue";
   src: url("/fonts/HelveticaNeue.woff2") format("woff2");
@@ -31,6 +33,13 @@
   --color-wood: #9C6330;
   --color-wood-dark: #744620;
   --color-wood-shade: #553216;
+  --color-town-ink: #1F2430;
+  --color-town-lawn: #7FCB4A;
+  --color-town-lawn-dark: #3F9A46;
+  --color-town-soil: #A86B42;
+  --color-flat-lawn: #A6D97A;
+  --color-flat-lawn-dark: #86BD5F;
+  --color-flat-soil: #C49A70;
   --animate-float: float 8s ease-in-out infinite alternate;
   @keyframes float {
     from { transform: translateX(-1rem); }
@@ -41,6 +50,10 @@
 @utility brutal {
   border: 2px solid var(--color-diwa-dark-blue);
   box-shadow: var(--brutal-offset, 4px) var(--brutal-offset, 4px) 0 var(--color-diwa-dark-blue);
+  &:where([data-theme="minimalist"] *) {
+    border-color: transparent;
+    box-shadow: 0 1px 3px rgb(0 55 123 / 0.16);
+  }
 }
 
 @utility brutal-interactive {
@@ -51,6 +64,15 @@
   &:not(:disabled):active {
     translate: var(--brutal-offset, 4px) var(--brutal-offset, 4px);
     box-shadow: 0 0 0 var(--color-diwa-dark-blue);
+  }
+  &:where([data-theme="minimalist"] *):not(:disabled):hover {
+    translate: none;
+    box-shadow: 0 1px 3px rgb(0 55 123 / 0.16);
+    filter: brightness(0.94);
+  }
+  &:where([data-theme="minimalist"] *):not(:disabled):active {
+    translate: none;
+    scale: 0.97;
   }
   &:focus-visible {
     outline: 3px solid var(--color-diwa-dark-blue);
@@ -64,6 +86,9 @@
 
 @utility drop-brutal {
   filter: drop-shadow(var(--brutal-offset, 4px) var(--brutal-offset, 4px) 0 var(--color-diwa-dark-blue));
+  &:where([data-theme="minimalist"] *) {
+    filter: none;
+  }
 }
 
 @utility title-outline {
@@ -74,6 +99,9 @@
 
 @utility torn {
   mask: var(--torn-mask) left bottom / 1200px 100% repeat-x;
+  &:where([data-theme="minimalist"] *) {
+    mask: none;
+  }
 }
 
 @utility sprite-outline-* {
@@ -83,14 +111,55 @@
 @utility grid-paper {
   background-image: linear-gradient(var(--grid-color, rgb(0 55 123 / 0.14)) 1px, transparent 1px), linear-gradient(90deg, var(--grid-color, rgb(0 55 123 / 0.14)) 1px, transparent 1px);
   background-size: 48px 48px;
+  &:where([data-theme="minimalist"] *) {
+    background-image: radial-gradient(circle, var(--grid-color, rgb(0 55 123 / 0.14)) 1.5px, transparent 1.5px);
+    background-size: 24px 24px;
+  }
 }
 @utility grid-paper-* {
   --grid-color: --value(--color-*);
 }
 
+@utility scrollbar-chunky {
+  scrollbar-width: auto;
+  scrollbar-color: auto;
+  &::-webkit-scrollbar {
+    height: 14px;
+  }
+  &::-webkit-scrollbar-track {
+    margin: 0 2px;
+    border: 2px solid var(--color-diwa-dark-blue);
+    border-radius: 9999px;
+    background: white;
+  }
+  &::-webkit-scrollbar-thumb {
+    border: 2px solid var(--color-diwa-dark-blue);
+    border-radius: 9999px;
+    background: var(--color-diwa-gold);
+  }
+  &::-webkit-scrollbar-button {
+    display: none;
+  }
+  &:where([data-theme="minimalist"] *)::-webkit-scrollbar {
+    height: 8px;
+  }
+  &:where([data-theme="minimalist"] *)::-webkit-scrollbar-track {
+    border: 0;
+    background: rgb(0 55 123 / 0.06);
+  }
+  &:where([data-theme="minimalist"] *)::-webkit-scrollbar-thumb {
+    border: 0;
+    background: rgb(0 55 123 / 0.3);
+  }
+}
+
 @utility portrait {
   border: 2px solid var(--color-diwa-dark-blue);
   background: color-mix(in srgb, var(--color-diwa-cyan) 35%, white) top / 170% no-repeat;
+  &:where([data-theme="minimalist"] *) {
+    border: 0;
+    border-radius: 9999px;
+  }
 }
 
 @utility taped-note {
@@ -102,6 +171,15 @@
   font-size: 0.875rem;
   line-height: 1.25rem;
   text-wrap: balance;
+  &:where([data-theme="minimalist"] *) {
+    rotate: none;
+    border: 0;
+    border-radius: 1.25rem;
+    box-shadow: 0 1px 3px rgb(0 55 123 / 0.16);
+    &::before {
+      display: none;
+    }
+  }
   &::before {
     content: "";
     position: absolute;
@@ -115,7 +193,9 @@
   }
 }
 
-* {
-  scrollbar-width: thin;
-  scrollbar-color: var(--color-diwa-light-gray) var(--color-diwa-light-blue);
+@layer base {
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: var(--color-diwa-light-gray) var(--color-diwa-light-blue);
+  }
 }

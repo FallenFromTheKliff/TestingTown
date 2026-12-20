@@ -4,7 +4,7 @@ import { TbChevronUp, TbHammer } from "react-icons/tb";
 
 import { transitions } from "../animations/transitions";
 import { demoUser as user, menuOptions } from "../data/navInfo";
-import { BUILDINGS, VILLAGERS, assetOf, avatarOf, doorOf, homeView, loadTown, mapBox, opensFor, spriteBox, type Placement, type Town } from "../data/townData";
+import { BUILDINGS, VILLAGERS, assetOf, avatarOf, doorOf, homeView, loadTown, mapBox, opensFor, spriteBox, type Placement, type Theme, type Town } from "../data/townData";
 import { menuItem, townClouds } from "../utils/styles";
 
 import Clouds from "../components/ui/Clouds";
@@ -24,6 +24,7 @@ export default function Home() {
   const [hinting, setHinting] = useState(true);
   const [menuOpen, setMenuOpen] = useState(false);
   const [building, setBuilding] = useState(false);
+  const [theme, setTheme] = useState<Theme>("neobrutalist");
   const places = town?.objects.filter(({ asset }) => opensFor(asset, user.role)) ?? [];
   const people = town?.objects.filter(({ asset }) => asset in VILLAGERS) ?? [];
   const picked = [...places, ...people].find(({ id }) => id === selected);
@@ -31,9 +32,11 @@ export default function Home() {
   const enter = (variants: Variants) => ({ variants, initial: "hidden", animate: "visible" });
   const close = () => setSelected(null);
 
+  const bounds = town && mapBox(town);
+
   const anchor = (object: Placement, beside = false): CSSProperties => {
-    if (!town) return {};
-    const { cx, cy } = mapBox(town);
+    if (!town || !bounds) return {};
+    const { cx, cy } = bounds;
     const { left, bottom, width, height } = spriteBox(object, town.custom);
     const gap = beside ? (width / 2 + 14) * (popup.flipped ? -1 : 1) : 0;
     const x = (left + gap - cx) * view.zoom + view.x;
@@ -45,8 +48,8 @@ export default function Home() {
   const pick = (id: string) => {
     const object = [...places, ...people].find((item) => item.id === id);
     const map = stage.current?.querySelector("svg");
-    if (!town || !object || !stage.current || !map) return;
-    const { width, cx, cy } = mapBox(town);
+    if (!town || !bounds || !object || !stage.current || !map) return;
+    const { width, cx, cy } = bounds;
     const { clientWidth, clientHeight } = stage.current;
     const unit = map.clientWidth / width / view.zoom;
     const box = spriteBox(object, town.custom);
@@ -83,7 +86,7 @@ export default function Home() {
   }, []);
 
   return (
-    <main className="fixed inset-0 overflow-hidden bg-linear-to-b from-diwa-light-blue to-diwa-blue font-franklin text-diwa-dark-blue">
+    <main data-theme={theme} className="fixed inset-0 overflow-hidden bg-linear-to-b from-diwa-light-blue to-diwa-blue font-franklin text-diwa-dark-blue">
       <title>DLT | Builder Test</title>
       <h1 className="sr-only">DLT | Builder Test</h1>
       <div inert={building} className="contents">
@@ -94,6 +97,7 @@ export default function Home() {
           <TownMap
             ref={stage}
             town={town}
+            theme={theme}
             role={user.role}
             visitor={picked && picked.asset in BUILDINGS ? { ...doorOf(picked), src: avatarOf(user) } : null}
             groundIn={enter(transitions.slide({ direction: "down", distance: 4, duration: 0.8, delay: 0.2 }))}
@@ -111,7 +115,7 @@ export default function Home() {
                   const { icon: Icon } = BUILDINGS[place.asset];
                   const current = place.id === selected;
                   return (
-                    <button key={place.id} type="button" onClick={() => pick(place.id)} style={anchor(place)} className={`brutal pointer-events-auto absolute flex -translate-x-1/2 -translate-y-full cursor-pointer items-center gap-1.5 rounded-lg py-1 pr-2.5 pl-1.5 font-helvetica text-xs font-bold whitespace-nowrap hover:bg-diwa-gold focus-visible:bg-diwa-gold focus-visible:outline-none ${current ? "z-1 bg-diwa-gold" : "bg-white"} ${picked && picked.asset in BUILDINGS && !current ? "brightness-55" : ""}`}>
+                    <button key={place.id} type="button" onClick={() => pick(place.id)} style={anchor(place)} className={`brutal pointer-events-auto absolute flex -translate-x-1/2 -translate-y-full cursor-pointer items-center gap-1.5 rounded-lg py-1 pr-2.5 pl-1.5 font-helvetica text-xs font-bold whitespace-nowrap hover:bg-diwa-gold focus-visible:bg-diwa-gold focus-visible:outline-none minimal:rounded-md minimal:hover:bg-diwa-cyan/15 minimal:focus-visible:bg-diwa-cyan/15 ${current ? "z-1 bg-diwa-gold minimal:bg-diwa-dark-blue! minimal:text-white" : "bg-white"} ${picked && picked.asset in BUILDINGS && !current ? "brightness-55 minimal:brightness-90" : ""}`}>
                       <Icon size={16} />
                       {assetOf(place.asset, town.custom).name.replace("Diwa ", "")}
                     </button>
@@ -138,9 +142,9 @@ export default function Home() {
               {menuOptions.map(({ label, icon: Icon }) => <button key={label} type="button" onClick={() => setMenuOpen(false)} className={menuItem}><Icon size={20} />{label}</button>)}
             </div>
           )}
-          <button type="button" onClick={() => { setMenuOpen(!menuOpen); close(); }} aria-label="Open your menu" aria-expanded={menuOpen} className="group flex cursor-pointer items-center focus-visible:outline-none">
-            <span className="brutal relative z-1 block rounded-lg bg-wood p-2"><span aria-hidden="true" style={{ backgroundImage: `url(${avatarOf(user)})` }} className="portrait block shrink-0 size-18 rounded-xs" /></span>
-            <span className="brutal -ml-1.5 flex items-center gap-3 rounded-r-xl bg-white py-2 pr-3 pl-5 text-left group-hover:bg-diwa-gold group-focus-visible:bg-diwa-gold">
+          <button type="button" onClick={() => { setMenuOpen(!menuOpen); close(); }} aria-label="Open your menu" aria-expanded={menuOpen} className="group flex cursor-pointer items-center focus-visible:outline-none minimal:rounded-full minimal:shadow-[0_1px_3px_rgb(0_55_123/0.16)] minimal:hover:brightness-95 minimal:focus-visible:outline-3 minimal:focus-visible:outline-diwa-cyan">
+            <span className="brutal relative z-1 block rounded-lg bg-wood p-2 minimal:rounded-l-full minimal:bg-white minimal:py-1.5 minimal:pr-0 minimal:pl-1.5 minimal:shadow-none!"><span aria-hidden="true" style={{ backgroundImage: `url(${avatarOf(user)})` }} className="portrait block shrink-0 size-18 rounded-xs minimal:size-11" /></span>
+            <span className="brutal -ml-1.5 flex items-center gap-3 self-stretch rounded-r-xl bg-white py-2 pr-3 pl-5 text-left group-hover:bg-diwa-gold group-focus-visible:bg-diwa-gold minimal:ml-0 minimal:rounded-r-full minimal:pl-2.5 minimal:shadow-none! minimal:group-hover:bg-white minimal:group-focus-visible:bg-white">
               <span>
                 <b className="block font-helvetica text-lg/tight">{user.name.split(" ")[0]}</b>
                 <span className="block text-sm capitalize">{user.role.toLowerCase()}</span>
@@ -150,8 +154,14 @@ export default function Home() {
           </button>
         </motion.div>
         <motion.div {...enter(transitions.slide({ direction: "right", distance: 15, delay: 0.6 }))} className="pointer-events-none absolute inset-0 z-4 *:pointer-events-auto">
+          <button type="button" role="switch" aria-checked={theme === "minimalist"} onClick={() => setTheme(theme === "minimalist" ? "neobrutalist" : "minimalist")} className="group brutal brutal-interactive absolute top-6.5 right-7 flex h-11 cursor-pointer items-center gap-2.5 rounded-full bg-white pr-4 pl-1.5 font-helvetica text-sm font-bold max-md:top-4.5 max-md:right-4.5">
+            <span aria-hidden="true" className="flex h-8 w-13 items-center rounded-full border-2 border-diwa-dark-blue bg-diwa-light-gray px-0.5 group-aria-checked:bg-diwa-cyan minimal:h-7 minimal:w-12 minimal:border-0 minimal:px-1">
+              <span className="size-6 rounded-full border-2 border-diwa-dark-blue bg-white group-aria-checked:translate-x-5 minimal:size-5 minimal:border-0" />
+            </span>
+            MINIMALIST
+          </button>
           <MapZoom view={view} onView={setView} className={`right-7 bottom-7 max-md:right-4.5 max-md:bottom-4.5 max-md:flex-col ${picked ? "max-md:hidden" : ""}`} />
-          <button type="button" disabled={!town} onClick={() => { close(); setMenuOpen(false); setBuilding(true); }} className={`brutal brutal-interactive absolute right-7 bottom-23 flex h-12.5 cursor-pointer items-center gap-2.5 rounded-full bg-diwa-orange px-5.5 font-helvetica font-bold max-md:right-auto max-md:bottom-6 max-md:left-7.5 ${picked ? "max-md:hidden" : ""}`}>
+          <button type="button" disabled={!town} onClick={() => { close(); setMenuOpen(false); setBuilding(true); }} className={`brutal brutal-interactive absolute right-7 bottom-23 flex h-12.5 cursor-pointer items-center gap-2.5 rounded-full bg-diwa-orange px-5.5 font-helvetica font-bold max-md:right-auto max-md:bottom-6 max-md:left-7.5 ${picked ? "max-md:hidden minimal:max-lg:hidden" : ""}`}>
             <TbHammer size={22} />
             EDIT TOWN
           </button>
@@ -162,7 +172,7 @@ export default function Home() {
           </motion.div>
         )}
       </div>
-      {building && town && <TownBuilder town={town} onClose={() => setBuilding(false)} onChange={setTown} />}
+      {building && town && <TownBuilder town={town} theme={theme} onClose={() => setBuilding(false)} onChange={setTown} />}
     </main>
   )
 }
