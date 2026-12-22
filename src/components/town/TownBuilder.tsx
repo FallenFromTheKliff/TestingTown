@@ -1,22 +1,27 @@
 import { useEffect, useMemo, useState, type ChangeEvent } from "react";
-import { TbAdjustmentsHorizontal, TbArrowBackUp, TbArrowDown, TbArrowForwardUp, TbArrowLeft, TbArrowRight, TbArrowUp, TbCheck, TbDeviceFloppy, TbDownload, TbEye, TbEyeOff, TbGrid4X4, TbHammer, TbMinus, TbPhotoPlus, TbPlus, TbRefresh, TbTrash, TbUpload, TbX } from "react-icons/tb";
+import { TbAdjustmentsHorizontal, TbArrowBackUp, TbArrowDown, TbArrowForwardUp, TbArrowLeft, TbArrowRight, TbArrowUp, TbCheck, TbDeviceFloppy, TbDownload, TbEye, TbEyeOff, TbFlipVertical, TbGrid4X4, TbHammer, TbMagnet, TbMinus, TbPhotoPlus, TbPlus, TbRefresh, TbTrash, TbUpload, TbX } from "react-icons/tb";
 
-import { BUILDER_ASSETS, catalog, createTown, readTown, saveTown, tileOf, type Theme } from "../../data/townData";
-import { LAYERS, MAX_NUDGE, type Asset, type Town } from "../../engine/contract/bundle.ts";
-import { assetOf } from "../../engine/grid/catalog.ts";
-import useEditor from "../../engine/history/useEditor.ts";
-import useCamera from "../../engine/input/useCamera.ts";
+import { BUILDER_ASSETS, catalog, createTown, saveTown } from "../../data/townData";
+import { LAYERS, MAX_NUDGE, type Asset, type Theme, type Town } from "../../engine/contract/bundle";
+import { assetOf } from "../../engine/grid/catalog";
+import { joinTiles, type Piece } from "../../engine/grid/joining";
+import { validateTown } from "../../engine/grid/validate";
+import useEditor from "../../engine/history/useEditor";
+import useCamera from "../../engine/input/useCamera";
+import { tileOf } from "../../engine/renderer/groundArt";
+import TownMap from "../../engine/renderer/TownMap";
 import { pressedTone, townStyles } from "../../utils/styles";
 import useUnsavedGuard from "../../hooks/useUnsavedGuard";
 
-import type { Command } from "../../engine/history/commands.ts";
+import type { Command } from "../../engine/history/commands";
 
 import ConfirmModal from "../ui/ConfirmModal";
 import AddPicture from "./AddPicture";
+import JoinSettings from "./JoinSettings";
 import LayerIcon from "./LayerIcon";
 import LayersGuide from "./LayersGuide";
 import MapZoom from "./MapZoom";
-import ThemedMap from "./ThemedMap";
+import SpeedDisplay from "./SpeedDisplay";
 
 const arrows = [["up", TbArrowUp, 0, -1, "col-start-2"], ["left", TbArrowLeft, -1, 0, "col-start-1 row-start-2"], ["down", TbArrowDown, 0, 1, "row-start-2"], ["right", TbArrowRight, 1, 0, "row-start-2"]] as const;
 const tabs = [["add", "Add", TbPlus], ["map", "Map & Backup", TbGrid4X4]] as const;
@@ -31,11 +36,13 @@ interface Question { message: string; description: string; confirmText: string; 
 interface TownBuilderProps {
   town: Town;
   theme: Theme;
+  timing: boolean;
+  animated: boolean;
   onSave: (town: Town) => void;
   onClose: () => void;
 }
 
-export default function TownBuilder({ town: savedTown, theme, onSave, onClose }: TownBuilderProps) {
+export default function TownBuilder({ town: savedTown, theme, timing, animated, onSave, onClose }: TownBuilderProps) {
   const [town, setTown] = useState(savedTown);
   const { canUndo, canRedo, undo, redo, run: edit } = useEditor(town, catalog, setTown);
   const camera = useCamera();
@@ -55,6 +62,9 @@ export default function TownBuilder({ town: savedTown, theme, onSave, onClose }:
   const [blocked, setBlocked] = useState("");
   const [guiding, setGuiding] = useState(false);
   const [file, setFile] = useState<File | null>(null);
+  const [turned, setTurned] = useState(false);
+  const [snap, setSnap] = useState(true);
+  const [joining, setJoining] = useState(false);
   const [question, setQuestion] = useState<Question | null>(null);
   const changed = useMemo(() => town !== stored.town && (town.custom !== stored.town.custom || layoutOf(town) !== layoutOf(stored.town)), [town, stored.town]);
   useUnsavedGuard(changed);
@@ -65,14 +75,17 @@ export default function TownBuilder({ town: savedTown, theme, onSave, onClose }:
   const armed = tool ? assetOf(catalog, tool, custom) : null;
   const isCustom = assetId?.startsWith("custom-");
   const alert = blocked || warning;
-  const ghost = useMemo(() => tool ? { asset: tool, layer, ...offset } : null, [tool, layer, offset]);
+  const ghost = useMemo(() => tool ? { asset: tool, layer, flip: turned, ...offset } : null, [tool, layer, offset, turned]);
   const categories = ["all", ...(layer === 1 ? ["tiles", "roads"] : ["buildings", "decoration", "characters"]), "custom"];
   const choices = [...BUILDER_ASSETS, ...Object.keys(custom ?? {}).filter((id) => id.startsWith("custom-"))]
     .map((id) => ({ id, ...assetOf(catalog, id, custom) }))
     .filter((item) => (layer === 1) === (item.layer === 1) && (category === "all" || (category === "custom" ? item.id.startsWith("custom-") : item.category === category)))
     .toSorted((a, b) => Number(b.layer === layer) - Number(a.layer === layer));
+  const placed = object?.asset ?? tool;
+  const canSnap = Boolean(placed && layer > 1 && joinTiles(catalog, placed, custom));
+  const hasPlus = canSnap && snap && objects.some((item) => item.asset === tool && item.layer === layer);
   const tip = object && asset ? `Drag ${asset.name} to move it, or use the arrows`
-    : armed ? armed.layer === 1 ? `${act} tiles to paint ${armed.name.toLowerCase()}` : `${act} a free tile to place ${armed.name}`
+    : armed ? armed.layer === 1 ? `${act} tiles to paint ${armed.name.toLowerCase()}` : hasPlus ? `${act} beside a plus sign to join, or drag from it to draw a row` : `${act} a free tile to place ${armed.name}`
     : layer === 1 ? "Pick a ground tile below, then paint the map" : `Pick something to add to Layer\u00A0${layer}, or ${act.toLowerCase()} an item to edit it`;
 
   const save = () => {
@@ -85,6 +98,7 @@ export default function TownBuilder({ town: savedTown, theme, onSave, onClose }:
     setSelected(null);
     setDetailed(false);
     setOffset({ dx: 0, dy: 0 });
+    setTurned(false);
     setBlocked("");
     setWarning("");
     setMoving(true);
@@ -111,6 +125,10 @@ export default function TownBuilder({ town: savedTown, theme, onSave, onClose }:
     run({ type: "delete", id: object.id });
     cancel();
   };
+  const flip = () => {
+    if (object) run({ type: "move", id: object.id, to: { flip: !object.flip || undefined } });
+    else if (tool && layer > 1) setTurned(!turned);
+  };
   const arm = (id: string) => {
     work(assetOf(catalog, id, custom).layer);
     if (tool !== id) setTool(id);
@@ -118,8 +136,9 @@ export default function TownBuilder({ town: savedTown, theme, onSave, onClose }:
   const handleTile = (x: number, y: number) => {
     if (!tool) return cancel();
     if (layer === 1) run({ type: "paintTile", tile: tool, x, y });
-    else run({ type: "place", object: { id: crypto.randomUUID(), asset: tool, x, y, layer, ...offset } });
+    else run({ type: "place", object: { id: crypto.randomUUID(), asset: tool, x, y, layer, flip: turned || undefined, ...offset } });
   };
+  const handleJoin = (pieces: Piece[]) => run({ type: "placeMany", objects: pieces.map((piece) => ({ ...piece, id: crypto.randomUUID() })) });
   const resize = (x: number, y: number) => run({ type: "resize", cols: cols + x, rows: rows + y });
 
   const updateAsset = (patch: Partial<Asset>) => { if (assetId) run({ type: "setPicture", code: assetId, patch }); };
@@ -150,7 +169,7 @@ export default function TownBuilder({ town: savedTown, theme, onSave, onClose }:
     const backup = e.target.files?.[0];
     e.target.value = "";
     if (!backup) return;
-    const next = readTown(await backup.text());
+    const next = validateTown(await backup.text(), catalog);
     if (!next) return setWarning("That file is not a backup of this town");
     setQuestion({ message: "Replace this town?", description: "The backup you chose will take the place of the town you see now.", confirmText: "REPLACE", onConfirm: () => { run({ type: "replace", town: next }); cancel(); } });
   };
@@ -168,13 +187,14 @@ export default function TownBuilder({ town: savedTown, theme, onSave, onClose }:
 
   useEffect(() => {
     const handleKey = (e: KeyboardEvent) => {
-      if (guiding || file || question || e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement) return;
+      if (guiding || file || question || joining || e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement) return;
       const key = e.key.toLowerCase();
       if ((e.ctrlKey || e.metaKey) && (key === "z" || key === "y")) {
         e.preventDefault();
         if (key === "y" || e.shiftKey) redo();
         else undo();
       } else if (e.key === "Escape") cancel();
+      else if (key === "f" && !e.ctrlKey && !e.metaKey && !e.altKey) flip();
       else if (e.key === "Delete" || e.key === "Backspace") remove();
     };
     window.addEventListener("keydown", handleKey);
@@ -244,10 +264,10 @@ export default function TownBuilder({ town: savedTown, theme, onSave, onClose }:
 
   const status = stored.failed ? "Save failed" : changed ? "Unsaved changes" : "Saved";
   const picker = (className: string) => <label className={`${pill} bg-diwa-orange ${className}`}><TbPhotoPlus size={20} /><span className="max-md:sr-only">ADD PICTURE</span><input type="file" accept="image/svg+xml,image/png" onChange={choosePicture} className="sr-only" /></label>;
-  const chips = categories.map((item) => <button key={item} type="button" aria-pressed={category === item} onClick={() => setCategory(item)} className={`${choice} min-h-9.5 shrink-0 rounded-full px-4 capitalize md:order-2 ${pressedTone}`}>{item}</button>);
+  const chips = categories.map((item) => <button key={item} type="button" aria-pressed={category === item} onClick={() => setCategory(item)} className={`${choice} min-h-9.5 shrink-0 rounded-full px-4 capitalize ${pressedTone}`}>{item}</button>);
   const cards = choices.length ? choices.map((item) => (
     <button key={item.id} type="button" aria-pressed={tool === item.id} onClick={() => arm(item.id)} className={townStyles.assetCard}>
-      {item.layer === 1 ? <span className="grid size-19 scale-y-50 place-items-center"><img src={tileOf(item.id, theme, custom)} alt="" draggable="false" className="size-13 rotate-45 border-2 border-diwa-dark-blue object-cover minimal:border-0" /></span> : <img src={item.src} alt="" draggable="false" className="size-19 object-contain" />}
+      {item.layer === 1 ? <span className="grid size-19 scale-y-50 place-items-center"><img src={tileOf(catalog, item.id, theme, custom)} alt="" draggable="false" className="size-13 rotate-45 border-2 border-diwa-dark-blue object-cover minimal:border-0" /></span> : <img src={item.src} alt="" draggable="false" className="size-19 object-contain" />}
       <b className="w-full truncate font-helvetica text-xs">{item.name.replace("Diwa ", "")}</b>
       <span className="text-xs">{item.cols} × {item.rows} {item.cols * item.rows === 1 ? "tile" : "tiles"}</span>
     </button>
@@ -257,11 +277,14 @@ export default function TownBuilder({ town: savedTown, theme, onSave, onClose }:
       <label>Asset name<input key={asset.name} defaultValue={asset.name} onBlur={(e) => { const name = e.target.value.trim(); if (name && name !== asset.name) updateAsset({ name }); }} className={field} /></label>
       <label>Category<select value={asset.category} onChange={(e) => updateAsset({ category: e.target.value })} className={`${field} capitalize`}>{categories.slice(1).map((item) => <option key={item} value={item}>{item}</option>)}</select></label>
       {asset.layer > 1 && <label>Display scale {Math.round((sizing ?? asset.scale) * 100)}%<input type="range" min={Math.min(0.5, Math.ceil(MIN_PIXELS * asset.scale / asset.width * 100) / 100)} max={2} step={0.01} value={sizing ?? asset.scale} onChange={(e) => setSizing(Number(e.target.value))} onPointerUp={rescale} onPointerCancel={() => setSizing(null)} onKeyUp={rescale} className="mt-1 block h-8 w-full accent-diwa-orange minimal:accent-diwa-cyan" /></label>}
+      {asset.layer > 1 && <div><span className="mb-1 block">Joins with itself</span><button type="button" onClick={() => { setWarning(""); setJoining(true); }} className={`${choice} flex h-10 w-full items-center justify-center gap-2 rounded-lg bg-white hover:bg-diwa-cyan/10 minimal:bg-diwa-dark-blue/5`}><TbMagnet size={18} />{asset.joins ? "On" : "Off"}, change</button></div>}
     </>
   );
   const newCopies = asset && asset.layer > 1 && <div><span className="mb-1 block">New copies go on</span>{switcher("New copies go on", asset.layer, (level) => updateAsset({ layer: level }))}</div>;
   const trash = object ? <button type="button" onClick={remove} aria-label="Delete this copy" className={`${pill} bg-diwa-magenta text-white`}><TbTrash size={20} /><span className="max-md:hidden">DELETE</span></button>
     : isCustom && <button type="button" onClick={() => setQuestion({ message: "Delete this picture?", description: "Every copy of it in the town will be removed too.", confirmText: "DELETE", onConfirm: removeAsset })} aria-label="Delete this picture and every copy" className={`${pill} bg-diwa-magenta text-white`}><TbTrash size={20} /><span className="max-md:hidden">DELETE PICTURE</span></button>;
+  const snapButton = canSnap && <button type="button" aria-pressed={snap} aria-label="Snap" onClick={() => setSnap(!snap)} className={`${pill} ${pressedTone}`}><TbMagnet size={20} /><span className="max-md:hidden">SNAP {snap ? "ON" : "OFF"}</span></button>;
+  const flipButton = placed && layer > 1 && <button type="button" aria-pressed={Boolean(object ? object.flip : turned)} aria-label="Flip" onClick={flip} className={`${pill} ${pressedTone}`}><TbFlipVertical size={20} /><span className="max-md:hidden">FLIP</span></button>;
   const pads = object && (
     <>
       {pad("Move by tile", (x, y) => run({ type: "move", id: object.id, to: { x: object.x + x, y: object.y + y } }))}
@@ -271,8 +294,9 @@ export default function TownBuilder({ town: savedTown, theme, onSave, onClose }:
 
   return (
     <div role="dialog" aria-label="Edit Town" className="grid-paper fixed inset-0 z-60 overflow-hidden bg-diwa-blue font-franklin [--grid-color:rgb(255_255_255/0.14)] text-diwa-dark-blue minimal:[--grid-color:rgb(255_255_255/0.32)]">
-      <ThemedMap
+      <TownMap
         town={town}
+        catalog={catalog}
         theme={theme}
         camera={camera}
         layer={layer}
@@ -280,14 +304,17 @@ export default function TownBuilder({ town: savedTown, theme, onSave, onClose }:
         armed={Boolean(tool)}
         selected={selected}
         ghost={ghost}
-        grid={grid}
+        showGrid={grid}
+        snap={snap}
         onObject={(id) => { cancel(); setSelected(id); }}
         onTile={handleTile}
+        onJoin={handleJoin}
         onMove={(id, to) => { cancel(); setSelected(id); run({ type: "move", id, to }); }}
         onBlocked={setBlocked}
         onCancel={cancel}
         className={`inset-x-0 top-16.5 text-white ${asset ? "bottom-81" : "bottom-71"} [--map-width:215cqw] md:top-27.5 md:right-4 md:bottom-69 md:left-79.5 md:[--map-width:98cqw] xl:top-21 minimal:md:top-20 minimal:md:right-100 minimal:md:bottom-4 minimal:md:left-4`}
       />
+      {timing && <SpeedDisplay camera={camera} town={town} animated={animated} className="top-20 right-6.5 max-md:top-35 max-md:right-auto max-md:left-3.5 minimal:md:right-104" />}
       <header className="absolute inset-x-3.5 top-3.5 z-30 flex items-center gap-2.5 md:inset-x-6.5 md:top-2 md:gap-3.5 minimal:md:top-5 minimal:md:right-104">
         <button type="button" disabled={!canUndo} onClick={undo} aria-label="Undo" className={`${pill} bg-white disabled:cursor-default disabled:bg-diwa-light-gray`}><TbArrowBackUp size={20} /><span className="max-xl:hidden">UNDO</span></button>
         <button type="button" disabled={!canRedo} onClick={redo} aria-label="Redo" className={`${pill} bg-white disabled:cursor-default disabled:bg-diwa-light-gray`}><TbArrowForwardUp size={20} /><span className="max-xl:hidden">REDO</span></button>
@@ -322,7 +349,7 @@ export default function TownBuilder({ town: savedTown, theme, onSave, onClose }:
       <p className={`pointer-events-none absolute right-3.5 z-21 hidden h-9 items-center gap-2 rounded-lg border border-white/60 bg-diwa-dark-blue/60 px-3 font-helvetica text-xs font-bold tracking-widest text-white minimal:flex md:right-104 md:bottom-7 ${asset ? "max-md:bottom-89" : "max-md:bottom-79"}`}><TbHammer size={16} />BUILD MODE</p>
       <section aria-label="Add and edit" className={`absolute inset-x-0 bottom-0 z-25 flex h-71 flex-col drop-shadow-[0_-5px_0_var(--color-diwa-dark-blue)] minimal:drop-shadow-[0_-1px_3px_rgb(0_55_123/0.18)] minimal:md:hidden ${asset ? "max-md:h-85" : "max-md:h-75"}`}>
         <div aria-hidden="true" className="torn h-7 bg-white minimal:flex minimal:h-5 minimal:justify-center minimal:rounded-t-3xl minimal:pt-2.5"><span className="hidden h-1 w-10 rounded-full bg-diwa-light-gray minimal:block" /></div>
-        <div className="-mt-px min-h-0 flex-1 bg-white md:px-7.5">
+        <div className="relative -mt-px min-h-0 flex-1 bg-white md:px-7.5">
           {asset ? (
             <div className="max-md:px-3.5">
               <div className="flex items-center gap-3 max-md:gap-2.5">
@@ -331,12 +358,15 @@ export default function TownBuilder({ town: savedTown, theme, onSave, onClose }:
                   <h2 className="truncate font-helvetica text-lg font-bold md:text-xl">{asset.name}</h2>
                   <p className="text-sm text-diwa-dark-blue/75 max-md:text-xs"><span className="max-md:hidden">{asset.cols} × {asset.rows} {asset.cols * asset.rows === 1 ? "tile" : "tiles"}, </span><span className="max-md:inline-block max-md:first-letter:uppercase">{object ? `column ${object.x + 1}, row ${object.y + 1}` : "changes every copy"}</span></p>
                 </div>
+                <span className="flex gap-3 max-md:hidden">{object && flipButton}{snapButton}</span>
                 {trash}
                 <button type="button" onClick={cancel} aria-label="Done" className={`${pill} bg-diwa-orange`}><TbCheck size={20} /><span className="max-md:hidden">DONE</span></button>
               </div>
               {object && (
-                <div className="mt-3 flex gap-2 md:hidden">
+                <div className="mt-3 flex items-center gap-2 md:hidden">
                   {[["Move", true] as const, ["Details", false] as const].map(([label, value]) => <button key={label} type="button" aria-pressed={moving === value} onClick={() => setMoving(value)} className={`${choice} h-9.5 flex-1 rounded-full ${pressedTone}`}>{label}</button>)}
+                  {flipButton}
+                  {snapButton}
                 </div>
               )}
               <div className="mt-2.5 flex items-start gap-6">
@@ -363,29 +393,22 @@ export default function TownBuilder({ town: savedTown, theme, onSave, onClose }:
                 {picker("mb-1.5 px-2.5!")}
               </div>
               <div className={tab === "add" ? "" : "max-md:hidden"}>
-                <div className="flex items-center gap-2.5 max-md:gap-2 max-md:overflow-x-auto max-md:px-3.5 max-md:pb-1 max-md:scrollbar-none md:flex-wrap md:gap-y-1.5">
-                  <h2 className={`mr-2 flex items-center gap-2.5 font-helvetica text-xl font-bold whitespace-nowrap max-md:hidden ${tool ? "" : "flex-1"}`}><LayerIcon level={layer} />{armed ? `${layer === 1 ? "Painting" : "Placing"} ${armed.name}` : `Add to Layer ${layer}`}</h2>
+                <div className={`flex items-center gap-2.5 max-md:min-h-12 max-md:gap-2 max-md:overflow-x-auto max-md:px-3.5 max-md:pb-1 max-md:scrollbar-none ${tool ? "" : "max-md:hidden"}`}>
+                  <h2 className="mr-2 flex flex-1 items-center gap-2.5 font-helvetica text-xl font-bold whitespace-nowrap max-md:hidden"><LayerIcon level={layer} />{armed ? `${layer === 1 ? "Painting" : "Placing"} ${armed.name}` : `Add to Layer ${layer}`}</h2>
                   {tool ? (
                     <>
-                      <span className="flex-1 max-md:order-2" />
-                      {layer > 1 && (
-                        <>
-                          <span className="text-sm whitespace-nowrap max-md:hidden">Nudge by 1px</span>
-                          <span className="flex gap-1.5">{arrows.map(([way, Icon, x, y]) => <button key={way} type="button" onClick={() => nudge(x, y)} aria-label={`Nudge ${way} by 1px`} className={square}><Icon size={18} /></button>)}</span>
-                        </>
-                      )}
-                      {(layer > 1 || tool.startsWith("custom-")) && <button type="button" onClick={() => { setDetailed(true); setMoving(false); }} aria-label="Asset details" className={`${pill} bg-white max-md:order-3`}><TbAdjustmentsHorizontal size={20} /><span className="max-md:hidden">DETAILS</span></button>}
-                      <button type="button" onClick={cancel} className={`${pill} bg-diwa-orange max-md:order-4`}><TbX size={20} className="max-md:hidden" />STOP</button>
+                      {layer > 1 && <span className="text-sm whitespace-nowrap max-md:hidden">Nudge by 1px</span>}
+                      {layer > 1 && <span className="flex gap-1.5 max-md:hidden">{arrows.map(([way, Icon, x, y]) => <button key={way} type="button" onClick={() => nudge(x, y)} aria-label={`Nudge ${way} by 1px`} className={square}><Icon size={18} /></button>)}</span>}
+                      {flipButton}
+                      {snapButton}
+                      <span className="flex-1 md:hidden" />
+                      {(layer > 1 || tool.startsWith("custom-")) && <button type="button" onClick={() => { setDetailed(true); setMoving(false); }} aria-label="Asset details" className={`${pill} bg-white`}><TbAdjustmentsHorizontal size={20} /><span className="max-md:hidden">DETAILS</span></button>}
+                      <button type="button" onClick={cancel} className={`${pill} bg-diwa-orange`}><TbX size={20} className="max-md:hidden" />STOP</button>
                     </>
-                  ) : (
-                    <>
-                      {chips}
-                      <span className="order-1 basis-full max-md:hidden" />
-                      {picker("max-md:hidden")}
-                    </>
-                  )}
+                  ) : picker("max-md:hidden")}
                 </div>
-                <div className="scrollbar-chunky mt-1.5 flex gap-2.5 overflow-x-auto px-0.5 pb-2 max-md:px-3.5">
+                <div className={`flex items-center gap-2.5 max-md:min-h-12 max-md:gap-2 max-md:overflow-x-auto max-md:px-3.5 max-md:pb-1 max-md:scrollbar-none md:mt-1.5 ${tool ? "max-md:hidden" : ""}`}>{chips}</div>
+                <div onWheel={(e) => { e.currentTarget.scrollLeft += e.deltaY; }} className="scrollbar-chunky mt-1.5 flex gap-2.5 overflow-x-auto px-0.5 pb-2 max-md:px-3.5">
                   {cards}
                 </div>
               </div>
@@ -404,10 +427,10 @@ export default function TownBuilder({ town: savedTown, theme, onSave, onClose }:
       </section>
       {theme === "minimalist" && (
         <aside aria-label="Builder" className="absolute inset-y-0 right-0 z-30 flex w-96 flex-col bg-white max-md:hidden">
-          <div className="flex items-center gap-2 border-b border-diwa-dark-blue/10 px-5 py-4">
+          <div className="flex items-center gap-2 border-b border-diwa-dark-blue/10 px-4 py-4">
             <span role="status" className="flex flex-1 items-center gap-1.5 text-sm whitespace-nowrap text-diwa-dark-blue/70"><span aria-hidden="true" className={`size-2 rounded-full ${status === "Saved" ? "bg-diwa-green" : "bg-diwa-orange"}`} />{status}</span>
             <button type="button" onClick={save} className={`${pill} bg-diwa-dark-blue/5`}><TbDeviceFloppy size={20} />SAVE</button>
-            <button type="button" onClick={leave} className={`${pill} bg-diwa-orange`}><TbArrowRight size={20} />VIEW TOWN</button>
+            <button type="button" onClick={leave} className={`${pill} bg-diwa-orange`}>VIEW TOWN</button>
           </div>
           {asset ? (
             <>
@@ -426,6 +449,7 @@ export default function TownBuilder({ town: savedTown, theme, onSave, onClose }:
                   {newCopies}
                 </div>
                 {object && <div className="mt-4 flex gap-6">{pads}</div>}
+                {object && <div className="mt-4 flex gap-2 *:flex-1">{flipButton}{snapButton}</div>}
               </div>
               <div className="flex gap-2.5 border-t border-diwa-dark-blue/10 p-4 *:flex-1">
                 {trash}
@@ -450,18 +474,21 @@ export default function TownBuilder({ town: savedTown, theme, onSave, onClose }:
               </div>
               {tab === "add" ? (
                 <>
-                  {armed ? (
-                    <div className="mx-5 mt-3 flex flex-col gap-2.5 rounded-xl bg-diwa-cyan/10 p-3">
-                      <div className="flex items-center gap-2">
-                        <p className="min-w-0 flex-1 truncate font-helvetica text-sm font-bold">{layer === 1 ? "Painting" : "Placing"} {armed.name}</p>
-                        {(layer > 1 || tool?.startsWith("custom-")) && <button type="button" onClick={() => { setDetailed(true); setMoving(false); }} aria-label="Asset details" className={square}><TbAdjustmentsHorizontal size={18} /></button>}
-                        <button type="button" onClick={cancel} className={`${pill} bg-diwa-orange`}><TbX size={18} />STOP</button>
-                      </div>
-                      {layer > 1 && <div className="flex items-center gap-1.5 text-sm"><span className="flex-1">Nudge by 1px</span>{arrows.map(([way, Icon, x, y]) => <button key={way} type="button" onClick={() => nudge(x, y)} aria-label={`Nudge ${way} by 1px`} className={square}><Icon size={18} /></button>)}</div>}
-                    </div>
-                  ) : <div className="flex flex-wrap gap-2 px-5 pt-3">{chips}</div>}
+                  <div className="flex flex-wrap gap-2 px-5 pt-3">{chips}</div>
                   <div className="mt-3 grid min-h-0 flex-1 auto-rows-max grid-cols-3 gap-2 overflow-y-auto px-5 pb-4 *:w-auto">{cards}</div>
-                  <div className="border-t border-diwa-dark-blue/10 p-4">{picker("w-full")}</div>
+                  <div className="border-t border-diwa-dark-blue/10 p-4">
+                    {armed ? (
+                      <div className="flex flex-col gap-2.5 rounded-xl bg-diwa-cyan/10 p-3">
+                        <div className="flex items-center gap-2">
+                          <p className="min-w-0 flex-1 truncate font-helvetica text-sm font-bold">{layer === 1 ? "Painting" : "Placing"} {armed.name}</p>
+                          {(layer > 1 || tool?.startsWith("custom-")) && <button type="button" onClick={() => { setDetailed(true); setMoving(false); }} aria-label="Asset details" className={square}><TbAdjustmentsHorizontal size={18} /></button>}
+                          <button type="button" onClick={cancel} className={`${pill} bg-diwa-orange`}><TbX size={18} />STOP</button>
+                        </div>
+                        {layer > 1 && <div className="flex gap-2 *:flex-1">{flipButton}{snapButton}</div>}
+                        {layer > 1 && <div className="flex items-center gap-1.5 text-sm"><span className="flex-1">Nudge by 1px</span>{arrows.map(([way, Icon, x, y]) => <button key={way} type="button" onClick={() => nudge(x, y)} aria-label={`Nudge ${way} by 1px`} className={square}><Icon size={18} /></button>)}</div>}
+                      </div>
+                    ) : picker("w-full")}
+                  </div>
                 </>
               ) : (
                 <div className="flex min-h-0 flex-1 flex-col gap-2.5 overflow-y-auto px-5 py-4">
@@ -477,7 +504,8 @@ export default function TownBuilder({ town: savedTown, theme, onSave, onClose }:
         </aside>
       )}
       {guiding && <LayersGuide town={town} theme={theme} onClose={() => setGuiding(false)} />}
-      {file && <AddPicture key={`${file.name}${file.lastModified}${file.size}`} file={file} layer={layer} onChoose={setFile} onAdd={addAsset} onClose={() => setFile(null)} />}
+      {file && <AddPicture key={`${file.name}${file.lastModified}${file.size}`} file={file} layer={layer} theme={theme} onChoose={setFile} onAdd={addAsset} onClose={() => setFile(null)} />}
+      {joining && asset && assetId && <JoinSettings key={assetId} picture={assetOf(catalog, assetId, { [assetId]: { ...custom?.[assetId], scale: 1 } })} theme={theme} problem={warning} onSave={(patch) => { if (run({ type: "setPicture", code: assetId, patch })) setJoining(false); }} onClose={() => setJoining(false)} />}
       <ConfirmModal
         open={Boolean(question)}
         message={question?.message ?? ""}

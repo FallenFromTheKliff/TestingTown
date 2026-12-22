@@ -1,8 +1,9 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { TbArrowLeft, TbArrowRight, TbMenu2, TbX } from "react-icons/tb";
 
-import { menuOptions } from "../../data/navInfo";
 import { avatarOf } from "../../data/townData";
+
+import SwitchMenu, { type MenuSwitch } from "../ui/SwitchMenu";
 
 import type { User } from "../../types/authTypes";
 
@@ -12,10 +13,11 @@ const townItem = "flex min-h-11 w-full cursor-pointer items-center gap-3.5 round
 
 interface SidebarProps {
   user: User;
+  switches: MenuSwitch[];
   className?: string;
 }
 
-export default function Sidebar({ user, className = "" }: SidebarProps) {
+export default function Sidebar({ user, switches, className = "" }: SidebarProps) {
   const ref = useRef<HTMLDialogElement>(null);
   const edgeId = useId();
   const [open, setOpen] = useState(false);
@@ -84,10 +86,10 @@ export default function Sidebar({ user, className = "" }: SidebarProps) {
           </div>
           <div className="flex flex-col gap-0.5 px-3.5 pt-3.5">
             <div className="flex items-center gap-2.5 px-2.5 pb-1 text-sm text-diwa-dark-blue/75">
-              Account
+              Settings
               <span className="h-0.5 flex-1 bg-diwa-light-gray" />
             </div>
-            {menuOptions.map(({ label, icon: Icon }) => <button key={label} type="button" onClick={close} className={`${townItem} hover:bg-diwa-cyan/10`}><Icon size={22} />{label}</button>)}
+            <SwitchMenu switches={switches} className={`${townItem} hover:bg-diwa-cyan/10`} />
           </div>
         </nav>
       </dialog>

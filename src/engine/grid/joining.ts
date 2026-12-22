@@ -1,94 +1,57 @@
-import type { Placement, Town } from "../contract/bundle.ts";
-import { assetOf, footprintOf, type Catalog } from "./catalog.ts";
-import { blockedBy } from "./edits.ts";
+import type { Asset, Placement, Town } from "../contract/bundle";
+import { assetOf, footprintOf, type Catalog } from "./catalog";
+import { blockedBy } from "./edits";
 
-/**
- * How fences, walls and hedges join end to end.
- *
- * A picture joins when its "joins" setting is on and it covers one row of 1 to 4
- * tiles. Pieces join only with the same picture on the same layer. Where they
- * join is worked out while placing and is never saved: the map keeps ordinary
- * things, so old maps and Laravel's check of a layout need no change.
- *
- * Positions here are in tiles and may be halves, because a fence stands in the
- * middle of its tiles. A corner is therefore half a tile off, which the nudge
- * that every placed thing already has (dx and dy) makes up for.
- */
-
-/** The longest piece, in tiles. Laravel's StoreAssetRequest has the same limit. */
 export const MAX_JOIN_TILES = 4;
-
-/** How close to a joining place a tap must be, in tiles. Farther away, the piece goes on the tapped tile. */
-export const JOIN_REACH = 1.25;
-
-/** How much closer going straight on counts as, so a tap right on a plus sign does not turn a corner. */
+const JOIN_REACH = 1.25;
 const STRAIGHT_FIRST = 0.25;
+const STEPS = [{ x: 0, y: -1 }, { x: 1, y: 0 }, { x: 0, y: 1 }, { x: -1, y: 0 }];
 
-export interface Point { x: number; y: number }
-
-/** A thing that has no id yet. */
+export interface Point { x: number; y: number };
 export type Piece = Omit<Placement, "id">;
+interface Kind { asset: string; layer: number; except?: string };
+export interface JoinSpot { aim: Point; middle: Point; straight: boolean; piece: Piece };
+export interface JoinShape { tiles: number; turned: boolean; grow: number; push: number };
+type Size = Pick<Asset, "width" | "height" | "cols" | "rows" | "base">;
 
-/** The pieces that join: this picture, on this layer. "except" leaves out the piece being dragged. */
-export interface Kind { asset: string; layer: number; except?: string }
-
-/** One place where a next piece fits: the end it joins, where to tap for it, and its middle. */
-export interface JoinSpot { end: Point; aim: Point; middle: Point; straight: boolean; piece: Piece }
-
-const STEPS: Point[] = [{ x: 0, y: -1 }, { x: 1, y: 0 }, { x: 0, y: 1 }, { x: -1, y: 0 }];
-
-const same = (a: Point, b: Point) => Math.abs(a.x - b.x) < 0.01 && Math.abs(a.y - b.y) < 0.01;
+const keyOf = ({ x, y }: Point) => `${x},${y}`;
 const along = ({ x, y }: Point, step: Point, tiles: number): Point => ({ x: x + step.x * tiles, y: y + step.y * tiles });
 
-/** How many tiles one piece covers, or 0 when this picture does not join. */
 export const joinTiles = (catalog: Catalog, asset: string, custom?: Town["custom"]) => {
   const { joins, layer, cols, rows } = assetOf(catalog, asset, custom);
   return joins && layer > 1 && Math.min(cols, rows) === 1 && Math.max(cols, rows) <= MAX_JOIN_TILES ? Math.max(cols, rows) : 0;
 };
 
-/** The two ends and the middle of a placed piece, with its nudge counted in. */
 const lineOf = (town: Town, catalog: Catalog, piece: Piece) => {
   const { cols, rows } = footprintOf(catalog, piece, town.custom);
-  const across = assetOf(catalog, piece.asset, town.custom).cols > 1 !== Boolean(piece.flip);
-  const { dx = 0, dy = 0 } = piece;
-  // A nudge is in map pixels; a tile is 64 of them wide and 32 high.
-  const middle = { x: piece.x + cols / 2 + dy / 32 + dx / 64, y: piece.y + rows / 2 + dy / 32 - dx / 64 };
+  const { x, y, dx = 0, dy = 0, flip } = piece;
+  const across = assetOf(catalog, piece.asset, town.custom).cols > 1 !== Boolean(flip);
+  const middle = { x: x + cols / 2 + dy / 32 + dx / 64, y: y + rows / 2 + dy / 32 - dx / 64 };
   const half = Math.max(cols, rows) / 2;
   const step = across ? STEPS[1] : STEPS[2];
-  return { middle, ends: [along(middle, step, -half), along(middle, step, half)], across };
+  return { piece, across, middle, ends: [along(middle, step, -half), along(middle, step, half)] };
 };
+type Line = ReturnType<typeof lineOf>;
+const linesOf = (town: Town, catalog: Catalog, { asset, layer, except }: Kind) => town.objects.filter((object) => object.asset === asset && object.layer === layer && object.id !== except).map((object) => lineOf(town, catalog, object));
 
-/** The middle of a placed thing, which is where a dragged piece is compared with the places to join. */
 export const middleOf = (town: Town, catalog: Catalog, piece: Piece) => lineOf(town, catalog, piece).middle;
 
-const piecesOf = (town: Town, { asset, layer, except }: Kind) => town.objects.filter((object) => object.asset === asset && object.layer === layer && object.id !== except);
+const firstByEnd = (lines: Line[]) => new Map(lines.toReversed().flatMap((line) => line.ends.map((end) => [keyOf(end), line] as const)));
 
-/** The ends nothing is joined to yet. The editor draws a plus sign on each. */
-export const openEnds = (town: Town, catalog: Catalog, kind: Kind) => {
-  if (!joinTiles(catalog, kind.asset, town.custom)) return [];
-  const ends = piecesOf(town, kind).flatMap((piece) => lineOf(town, catalog, piece).ends);
-  return ends.filter((end) => ends.filter((other) => same(other, end)).length === 1);
+const openEndsOf = (lines: Line[]) => {
+  const counts = new Map<string, number>();
+  const ends = lines.flatMap((line) => line.ends);
+  ends.forEach((end) => counts.set(keyOf(end), (counts.get(keyOf(end)) ?? 0) + 1));
+  return ends.filter((end) => counts.get(keyOf(end)) === 1);
 };
 
-/**
- * The piece that starts at an end and goes one way, or undefined when something
- * is in its way.
- *
- * Half a tile off the grid, up to four tiles would do for the same picture. A
- * straight run keeps the nudge it has. A corner starts on the tile just past the
- * end, because the other choices can leave a yard that does not close.
- */
-const pieceFrom = (town: Town, catalog: Catalog, kind: Kind, end: Point, step: Point): Piece | undefined => {
-  const { asset, layer, except } = kind;
-  const tiles = joinTiles(catalog, asset, town.custom);
-  const last = piecesOf(town, kind).find((piece) => lineOf(town, catalog, piece).ends.some((other) => same(other, end)));
-  if (!last || !tiles) return undefined;
-  const line = lineOf(town, catalog, last);
+export const openEnds = (town: Town, catalog: Catalog, kind: Kind) => joinTiles(catalog, kind.asset, town.custom) ? openEndsOf(linesOf(town, catalog, kind)) : [];
+
+const pieceFrom = (town: Town, catalog: Catalog, { asset, layer, except = "" }: Kind, line: Line, end: Point, step: Point) => {
   const across = step.x !== 0;
   const flip = across !== assetOf(catalog, asset, town.custom).cols > 1;
-  const straight = across === line.across;
   const { cols, rows } = footprintOf(catalog, { asset, flip }, town.custom);
-  const middle = along(end, step, tiles / 2);
+  const middle = along(end, step, Math.max(cols, rows) / 2);
   const back = { x: middle.x - cols / 2, y: middle.y - rows / 2 };
   const past = { x: Math.floor(end.x + Math.sign(end.x - line.middle.x) / 2), y: Math.floor(end.y + Math.sign(end.y - line.middle.y) / 2) };
   const choices: { piece: Piece; rank: number }[] = [];
@@ -96,72 +59,64 @@ const pieceFrom = (town: Town, catalog: Catalog, kind: Kind, end: Point, step: P
     const dx = Math.round((back.x - x - back.y + y) * 32);
     const dy = Math.round((back.x - x + back.y - y) * 16);
     const covers = past.x >= x && past.y >= y && past.x < x + cols && past.y < y + rows;
-    const keeps = straight && dx === (last.dx ?? 0) && dy === (last.dy ?? 0);
+    const keeps = across === line.across && dx === (line.piece.dx ?? 0) && dy === (line.piece.dy ?? 0);
     choices.push({ piece: { asset, x, y, layer, dx, dy, flip }, rank: keeps ? 0 : covers ? 1 : 2 });
   }
-  return choices.toSorted((a, b) => a.rank - b.rank).map(({ piece }) => piece).find((piece) => !blockedBy(town, catalog, { ...piece, id: except ?? "" }));
+  return choices.toSorted((a, b) => a.rank - b.rank).find(({ piece }) => !blockedBy(town, catalog, { ...piece, id: except }))?.piece;
 };
 
-/** Every place where another piece could join. */
 export const joinSpots = (town: Town, catalog: Catalog, kind: Kind): JoinSpot[] => {
   const tiles = joinTiles(catalog, kind.asset, town.custom);
-  const lines = piecesOf(town, kind).map((piece) => lineOf(town, catalog, piece));
-  return openEnds(town, catalog, kind).flatMap((end) => STEPS.flatMap((step) => {
+  if (!tiles) return [];
+  const lines = linesOf(town, catalog, kind);
+  const middles = new Set(lines.map((line) => keyOf(line.middle)));
+  const byEnd = firstByEnd(lines);
+  return openEndsOf(lines).flatMap((end) => STEPS.flatMap((step) => {
     const middle = along(end, step, tiles / 2);
-    if (lines.some((line) => same(line.middle, middle))) return [];
-    const piece = pieceFrom(town, catalog, kind, end, step);
-    const from = lines.find((line) => line.ends.some((other) => same(other, end)));
-    return piece ? [{ end, middle, aim: along(end, step, Math.min(1, tiles / 2)), straight: from?.across === (step.x !== 0), piece }] : [];
+    const line = byEnd.get(keyOf(end))!;
+    const piece = middles.has(keyOf(middle)) ? undefined : pieceFrom(town, catalog, kind, line, end, step);
+    return piece ? [{ middle, aim: along(end, step, Math.min(1, tiles / 2)), straight: line.across === (step.x !== 0), piece }] : [];
   }));
 };
 
-/** The joining place a tap means, or for a dragged piece the one nearest to its middle. */
-export const nearestJoin = (spots: JoinSpot[], { x, y }: Point, by: "aim" | "middle" = "aim") => {
-  let best: { spot: JoinSpot; score: number } | undefined;
-  for (const spot of spots) {
-    const distance = Math.hypot(spot[by].x - x, spot[by].y - y);
-    const score = distance - (by === "aim" && spot.straight ? STRAIGHT_FIRST : 0);
-    if (distance <= JOIN_REACH && (!best || score < best.score)) best = { spot, score };
-  }
-  return best?.spot;
-};
+export const nearestJoin = (spots: JoinSpot[], { x, y }: Point, by: "aim" | "middle" = "aim") => spots
+  .map((spot) => ({ spot, distance: Math.hypot(spot[by].x - x, spot[by].y - y), lead: by === "aim" && spot.straight ? STRAIGHT_FIRST : 0 }))
+  .filter(({ distance }) => distance <= JOIN_REACH)
+  .toSorted((a, b) => a.distance - a.lead - b.distance + b.lead)[0]?.spot;
 
-/** A straight row from an end toward a point. It stops before anything in its way. */
-export const rowFrom = (town: Town, catalog: Catalog, kind: Kind, end: Point, to: Point): Piece[] => {
+export const rowFrom = (town: Town, catalog: Catalog, kind: Kind, end: Point, to: Point) => {
   const tiles = joinTiles(catalog, kind.asset, town.custom);
   const [x, y] = [to.x - end.x, to.y - end.y];
   const step = Math.abs(x) > Math.abs(y) ? { x: Math.sign(x), y: 0 } : { x: 0, y: Math.sign(y) };
   const count = tiles ? Math.round(Math.max(Math.abs(x), Math.abs(y)) / tiles) : 0;
+  const byEnd = firstByEnd(linesOf(town, catalog, kind));
   const row: Piece[] = [];
   let grown = town;
   for (let index = 0; index < count; index++) {
-    const piece = pieceFrom(grown, catalog, kind, along(end, step, index * tiles), step);
+    const from = along(end, step, index * tiles);
+    const line = byEnd.get(keyOf(from));
+    const piece = line && pieceFrom(grown, catalog, kind, line, from, step);
     if (!piece) break;
     row.push(piece);
+    const added = lineOf(town, catalog, piece);
+    added.ends.forEach((next) => { if (!byEnd.has(keyOf(next))) byEnd.set(keyOf(next), added); });
     grown = { ...grown, objects: [...grown.objects, { ...piece, id: `row ${index}` }] };
   }
   return row;
 };
 
-/** The part of a picture that is not empty, in its own pixels. */
-export interface Ink { x: number; y: number; width: number; height: number }
-
-/**
- * The size a joining picture needs so that its pieces meet. One tile is 32 pixels
- * across and 16 down on the map; 5 more pixels let the posts of two pieces
- * overlap. "ink" is the part that is not empty, so an empty edge does not leave a
- * gap. The forms let the person change width and base from here.
- *
- * A picture whose left side is lower runs along the rows, like the built-in
- * fence. "turned" is for one whose right side is lower.
- */
-export const joiningSize = (picture: { width: number; height: number }, tiles: number, turned = false, ink: Ink = { x: 0, y: 0, width: picture.width, height: picture.height }) => {
-  const scale = (tiles * 32 + 5) / ink.width;
+export const joiningSize = (picture: { width: number; height: number }, tiles: number, turned = false, art = { x: 0, y: 0, ...picture }): Size => {
+  const scale = (tiles * 32 + 5) / art.width;
   return {
     width: Math.max(8, Math.round(picture.width * scale)),
     height: Math.max(8, Math.round(picture.height * scale)),
     cols: turned ? tiles : 1,
     rows: turned ? 1 : tiles,
-    base: Math.round(tiles * 8 + 1 + (picture.height - ink.y - ink.height) * scale)
+    base: Math.round(tiles * 8 + 1 + (picture.height - art.y - art.height) * scale)
   };
+};
+
+export const adjustedSize = (size: Size, { grow, push }: JoinShape): Size => {
+  const width = Math.max(8, size.width + grow);
+  return { ...size, width, height: Math.max(8, Math.round(size.height * width / size.width)), base: (size.base ?? 0) + push };
 };

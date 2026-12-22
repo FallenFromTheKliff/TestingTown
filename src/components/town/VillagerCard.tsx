@@ -1,7 +1,7 @@
 import { TbX } from "react-icons/tb";
 
 import { VILLAGERS, catalog } from "../../data/townData";
-import { assetOf } from "../../engine/grid/catalog.ts";
+import { assetOf } from "../../engine/grid/catalog";
 import { townStyles } from "../../utils/styles";
 
 import type { CSSProperties } from "react";

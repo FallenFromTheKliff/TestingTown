@@ -1,57 +1,47 @@
-import { useMemo } from "react";
-
-import type { Asset, Town } from "../contract/bundle.ts";
-import type { Catalog } from "../grid/catalog.ts";
-import { MAX_JOIN_TILES, openEnds, rowFrom } from "../grid/joining.ts";
-import { mapBox } from "./projection.ts";
-import TownMap from "./TownMap.tsx";
+import type { Asset, Theme, Town } from "../contract/bundle";
+import type { Catalog } from "../grid/catalog";
+import { openEnds, rowFrom } from "../grid/joining";
+import { mapBox } from "./projection";
+import TownMap from "./TownMap";
 
 const CODE = "joining-preview";
+const WIDTH = 400;
+const HEIGHT = 170;
 
-/** Three pieces in a row and one around the corner, on plain grass. */
-const sampleTown = (catalog: Catalog, picture: Asset): Town => {
-  const tiles = Math.min(MAX_JOIN_TILES, Math.max(picture.cols ?? 1, picture.rows ?? 1));
-  const across = (picture.cols ?? 1) > 1;
+const sampleTown = (catalog: Catalog, picture: Asset) => {
+  const { cols = 1, rows = 1, layer } = picture;
+  const tiles = Math.max(cols, rows);
+  const across = cols > 1;
   const size = tiles * 3 + 4;
   const [middle, start] = [Math.floor(size / 2), Math.floor(size / 2 - tiles * 1.5)];
-  const kind = { asset: CODE, layer: picture.layer };
+  const kind = { asset: CODE, layer };
   const grass = Object.fromEntries(Array.from({ length: size * size }, (_, index) => [`${index % size},${Math.floor(index / size)}`, "grass"]));
-  let town: Town = { version: 0, cols: size, rows: size, tiles: grass, custom: { [CODE]: picture }, objects: [{ ...kind, id: "0", x: across ? start : middle, y: across ? middle : start }] };
-  const add = (x: number, y: number) => {
+  const first: Town = { version: 0, cols: size, rows: size, tiles: grass, custom: { [CODE]: picture }, objects: [{ ...kind, id: "0", x: across ? start : middle, y: across ? middle : start }] };
+  const steps = across ? [[tiles * 2, 0], [0, tiles]] : [[0, tiles * 2], [tiles, 0]];
+  return steps.reduce((town, [x, y]) => {
     const end = openEnds(town, catalog, kind).at(-1);
     const row = end ? rowFrom(town, catalog, kind, end, { x: end.x + x, y: end.y + y }) : [];
-    town = { ...town, objects: [...town.objects, ...row.map((piece, index) => ({ ...piece, id: `${town.objects.length + index}` }))] };
-  };
-  add(across ? tiles * 2 : 0, across ? 0 : tiles * 2);
-  add(across ? 0 : tiles, across ? tiles : 0);
-  return town;
+    return { ...town, objects: [...town.objects, ...row.map((piece, index) => ({ ...piece, id: `${town.objects.length + index}` }))] };
+  }, first);
 };
 
 interface JoiningPreviewProps {
   catalog: Catalog;
-  /** The picture with the size being tried. */
   picture: Asset;
-  /** The width and height of the box, in pixels. */
-  width: number;
-  height: number;
+  theme: Theme;
 }
 
-/**
- * Shows whether the pieces of a fence meet, while its size is being chosen. It is
- * drawn by the real map, so what fits here fits in the town.
- */
-export default function JoiningPreview({ catalog, picture, width, height }: JoiningPreviewProps) {
-  const town = useMemo(() => sampleTown(catalog, picture), [catalog, picture]);
-  const box = mapBox(town);
-  // Four pieces are this wide on the map; never show them larger than in the town.
-  const pieces = Math.max(picture.cols ?? 1, picture.rows ?? 1) * 32 * 4 + 40;
-  const scale = Math.min(1, width / pieces, height * 1.6 / pieces) / 0.97;
+export default function JoiningPreview({ catalog, picture, theme }: JoiningPreviewProps) {
+  const town = sampleTown(catalog, picture);
+  const { width, height } = mapBox(town);
+  const pieces = Math.max(picture.cols ?? 1, picture.rows ?? 1) * 128 + 40;
+  const scale = Math.min(1, WIDTH / pieces, HEIGHT * 1.6 / pieces) / 0.97;
 
   return (
-    <div aria-hidden="true" style={{ position: "relative", width: "100%", maxWidth: width, height, overflow: "hidden", pointerEvents: "none" }}>
-      <div style={{ position: "absolute", top: "50%", left: "50%", width: box.width * scale, height: box.height * scale, transform: "translate(-50%, -50%)" }}>
-        <TownMap town={town} catalog={catalog} className="town-map--fill" />
+    <div aria-hidden="true" className="pointer-events-none relative h-42.5 overflow-hidden rounded-xl border-2 border-diwa-dark-blue bg-diwa-blue minimal:border-0">
+      <div style={{ width: width * scale, height: height * scale }} className="absolute top-1/2 left-1/2 -translate-1/2">
+        <TownMap town={town} catalog={catalog} theme={theme} className="inset-0 [--map-width:98cqw]" />
       </div>
     </div>
-  );
+  )
 }
