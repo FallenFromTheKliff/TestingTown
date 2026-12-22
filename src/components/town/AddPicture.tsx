@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { TbAlertTriangle, TbPhotoPlus, TbPlus, TbX } from "react-icons/tb";
 
-import { LAYERS, type Asset } from "../../data/townData";
+import { LAYERS, type Asset } from "../../engine/contract/bundle.ts";
 import { townStyles } from "../../utils/styles";
 
 const { pill, field } = townStyles;

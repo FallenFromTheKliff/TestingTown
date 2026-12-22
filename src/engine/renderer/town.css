@@ -1,0 +1,54 @@
+/*
+ * How the town map looks and lays itself out. Used by both editors and the town
+ * page, so it has its own fallback colors for pages without the DLT theme.
+ *
+ * --map-width  set by the page: how wide the whole map is at zoom 1.
+ * --unit       the screen size of one map pixel at zoom 1.
+ * --zoom       written by the camera.
+ */
+.town-map {
+  --town-ink: var(--color-diwa-dark-blue, #00377b);
+  --town-gold: var(--color-diwa-gold, #ffc72c);
+  --town-bad: var(--color-diwa-magenta, #b61d66);
+  --unit: min(var(--map-width, 98cqw) / var(--map-w), 97cqh / var(--map-h));
+  position: absolute;
+  container-type: size;
+}
+.town-surface { position: absolute; inset: 0; cursor: grab; touch-action: none; user-select: none; }
+.town-stage, .town-overlay { --zoom: 1; --view-x: 0; --view-y: 0; position: absolute; inset: 0; }
+.town-stage { will-change: transform; }
+.town-overlay { z-index: 6; pointer-events: none; }
+.town-svg {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: calc(var(--map-w) * var(--zoom) * var(--unit));
+  max-width: none;
+  height: calc(var(--map-h) * var(--zoom) * var(--unit));
+  overflow: visible;
+  transform: translate(-50%, -50%);
+}
+
+.town-rim { fill: var(--color-diwa-green, #00a74c); stroke: var(--town-ink); }
+.town-bare { fill: color-mix(in srgb, currentColor 10%, transparent); stroke: color-mix(in srgb, currentColor 60%, transparent); }
+.town-grid { fill: none; stroke: color-mix(in srgb, var(--town-ink) 45%, transparent); }
+.town-grid--bare { stroke: color-mix(in srgb, currentColor 35%, transparent); }
+.town-focus { fill: color-mix(in srgb, var(--town-gold) 50%, transparent); stroke: var(--town-gold); }
+.town-focus--blocked { fill: color-mix(in srgb, var(--town-bad) 55%, transparent); stroke: var(--town-bad); }
+
+.town-sprite { --outline: var(--town-gold); outline: none; pointer-events: none; }
+.town-sprite--active { cursor: pointer; pointer-events: auto; }
+.town-sprite--picked, .town-sprite--blocked, .town-sprite--active:hover, .town-sprite--active:focus-visible {
+  filter: drop-shadow(3px 0 0 var(--outline)) drop-shadow(-3px 0 0 var(--outline)) drop-shadow(0 3px 0 var(--outline)) drop-shadow(0 -3px 0 var(--outline));
+}
+.town-sprite--blocked { --outline: var(--town-bad); opacity: 0.75; }
+.town-sprite--faded { opacity: 0.35; }
+.town-sprite--ghost { opacity: 0.7; }
+/* Cuts the empty corners off a building picture, so a click there reaches what is behind it. */
+.town-building { clip-path: polygon(50% 0, 96% 28%, 96% 82%, 50% 100%, 4% 82%, 4% 28%); }
+
+.town-spotlight { pointer-events: none; }
+.town-spotlight rect { fill: rgb(0 0 0 / 0.45); }
+.town-visitor { pointer-events: none; animation: town-arrive 0.35s cubic-bezier(0.34, 1.56, 0.64, 1); }
+@keyframes town-arrive { from { opacity: 0; transform: translateY(-14px); } }
+@media (prefers-reduced-motion: reduce) { .town-visitor { animation: none; } }

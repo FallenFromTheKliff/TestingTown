@@ -1,22 +1,28 @@
 import { useEffect, useMemo, useState, type ChangeEvent } from "react";
 import { TbAdjustmentsHorizontal, TbArrowBackUp, TbArrowDown, TbArrowForwardUp, TbArrowLeft, TbArrowRight, TbArrowUp, TbCheck, TbDeviceFloppy, TbDownload, TbEye, TbEyeOff, TbGrid4X4, TbHammer, TbMinus, TbPhotoPlus, TbPlus, TbRefresh, TbTrash, TbUpload, TbX } from "react-icons/tb";
 
-import { ASSET_IDS, LAYERS, assetOf, blockedBy, createTown, homeView, paintTile, readTown, resizeTown, saveTown, tileOf, type Asset, type Placement, type Theme, type Town } from "../../data/townData";
+import { BUILDER_ASSETS, catalog, createTown, readTown, saveTown, tileOf, type Theme } from "../../data/townData";
+import { LAYERS, MAX_NUDGE, type Asset, type Town } from "../../engine/contract/bundle.ts";
+import { assetOf } from "../../engine/grid/catalog.ts";
+import useEditor from "../../engine/history/useEditor.ts";
+import useCamera from "../../engine/input/useCamera.ts";
 import { pressedTone, townStyles } from "../../utils/styles";
 import useUnsavedGuard from "../../hooks/useUnsavedGuard";
+
+import type { Command } from "../../engine/history/commands.ts";
 
 import ConfirmModal from "../ui/ConfirmModal";
 import AddPicture from "./AddPicture";
 import LayerIcon from "./LayerIcon";
 import LayersGuide from "./LayersGuide";
 import MapZoom from "./MapZoom";
-import TownMap from "./TownMap";
+import ThemedMap from "./ThemedMap";
 
 const arrows = [["up", TbArrowUp, 0, -1, "col-start-2"], ["left", TbArrowLeft, -1, 0, "col-start-1 row-start-2"], ["down", TbArrowDown, 0, 1, "row-start-2"], ["right", TbArrowRight, 1, 0, "row-start-2"]] as const;
 const tabs = [["add", "Add", TbPlus], ["map", "Map & Backup", TbGrid4X4]] as const;
 const { pill, square, choice, fileButton, field, heading } = townStyles;
 const act = window.matchMedia("(pointer: coarse)").matches ? "Tap" : "Click";
-const clamp = (value: number) => Math.max(-32, Math.min(32, value));
+const clamp = (value: number) => Math.max(-MAX_NUDGE, Math.min(MAX_NUDGE, value));
 
 interface Question { message: string; description: string; confirmText: string; cancelText?: string; onConfirm: () => void };
 
@@ -28,12 +34,12 @@ interface TownBuilderProps {
 }
 
 export default function TownBuilder({ town, theme, onChange, onClose }: TownBuilderProps) {
-  const [history, setHistory] = useState<{ past: Town[]; future: Town[] }>({ past: [], future: [] });
+  const { canUndo, canRedo, undo, redo, run: edit } = useEditor(town, catalog, onChange);
+  const camera = useCamera();
   const [stored, setStored] = useState({ town, failed: false });
   const [layer, setLayer] = useState(2);
   const [hidden, setHidden] = useState<Record<number, boolean>>({});
   const [grid, setGrid] = useState(false);
-  const [view, setView] = useState(homeView);
   const [tool, setTool] = useState<string | null>(null);
   const [detailed, setDetailed] = useState(false);
   const [offset, setOffset] = useState({ dx: 0, dy: 0 });
@@ -52,13 +58,14 @@ export default function TownBuilder({ town, theme, onChange, onClose }: TownBuil
   const { cols, rows, custom, objects } = town;
   const object = objects.find(({ id }) => id === selected);
   const assetId = object?.asset ?? (detailed ? tool : null);
-  const asset = assetId ? assetOf(assetId, custom) : null;
-  const armed = tool ? assetOf(tool, custom) : null;
+  const asset = assetId ? assetOf(catalog, assetId, custom) : null;
+  const armed = tool ? assetOf(catalog, tool, custom) : null;
   const isCustom = assetId?.startsWith("custom-");
   const alert = blocked || warning;
+  const ghost = useMemo(() => tool ? { asset: tool, layer, ...offset } : null, [tool, layer, offset]);
   const categories = ["all", ...(layer === 1 ? ["tiles", "roads"] : ["buildings", "decoration", "characters"]), "custom"];
-  const choices = [...ASSET_IDS, ...Object.keys(custom ?? {}).filter((id) => id.startsWith("custom-"))]
-    .map((id) => ({ id, ...assetOf(id, custom) }))
+  const choices = [...BUILDER_ASSETS, ...Object.keys(custom ?? {}).filter((id) => id.startsWith("custom-"))]
+    .map((id) => ({ id, ...assetOf(catalog, id, custom) }))
     .filter((item) => (layer === 1) === (item.layer === 1) && (category === "all" || (category === "custom" ? item.id.startsWith("custom-") : item.category === category)))
     .toSorted((a, b) => Number(b.layer === layer) - Number(a.layer === layer));
   const tip = object && asset ? `Drag ${asset.name} to move it, or use the arrows`
@@ -87,70 +94,37 @@ export default function TownBuilder({ town, theme, onChange, onClose }: TownBuil
     setHidden({ ...hidden, [level]: false });
   };
 
-  const commit = (next: Town) => {
-    setHistory({ past: [...history.past, town].slice(-30), future: [] });
-    onChange(next);
-  };
-  const undo = () => {
-    const last = history.past.at(-1);
-    if (!last) return;
-    setHistory({ past: history.past.slice(0, -1), future: [town, ...history.future] });
-    onChange(last);
-  };
-  const redo = () => {
-    const [next, ...future] = history.future;
-    if (!next) return;
-    setHistory({ past: [...history.past, town], future });
-    onChange(next);
-  };
-
-  const update = (id: string, patch: Partial<Placement>) => {
-    const current = objects.find((item) => item.id === id);
-    if (!current) return false;
-    const next = { ...current, ...patch };
-    const reason = blockedBy(town, next);
+  const run = (command: Command) => {
+    const reason = edit(command);
     if (reason) setWarning(reason);
-    else commit({ ...town, objects: objects.map((item) => item.id === id ? next : item) });
     return !reason;
   };
+
   const remove = () => {
     if (!object) return;
-    commit({ ...town, objects: objects.filter(({ id }) => id !== object.id) });
+    run({ type: "delete", id: object.id });
     cancel();
   };
   const arm = (id: string) => {
-    work(assetOf(id, custom).layer);
+    work(assetOf(catalog, id, custom).layer);
     if (tool !== id) setTool(id);
   };
   const handleTile = (x: number, y: number) => {
     if (!tool) return cancel();
-    const next = { id: crypto.randomUUID(), asset: tool, x, y, layer, ...offset };
-    const reason = blockedBy(town, next);
-    if (reason) setWarning(reason);
-    else commit(layer === 1 ? paintTile(town, tool, x, y) : { ...town, objects: [...objects, next] });
+    if (layer === 1) run({ type: "paintTile", tile: tool, x, y });
+    else run({ type: "place", object: { id: crypto.randomUUID(), asset: tool, x, y, layer, ...offset } });
   };
-  const resize = (x: number, y: number) => {
-    const next = resizeTown(town, cols + x, rows + y);
-    if (typeof next === "string") setWarning(next);
-    else commit(next);
-  };
+  const resize = (x: number, y: number) => run({ type: "resize", cols: cols + x, rows: rows + y });
 
-  const updateAsset = (patch: Partial<Asset>) => {
-    if (!assetId) return;
-    const next = { ...town, custom: { ...custom, [assetId]: { ...custom?.[assetId], ...patch } } };
-    if (objects.every((item) => item.asset !== assetId || !blockedBy(next, item))) commit(next);
-    else setWarning("That size does not fit the placed copies");
-  };
+  const updateAsset = (patch: Partial<Asset>) => { if (assetId) run({ type: "setPicture", code: assetId, patch }); };
   const rescale = (value: string) => { if (Number(value) !== asset?.scale) updateAsset({ scale: Number(value) }); };
   const removeAsset = () => {
-    const pictures = { ...custom };
-    if (assetId) delete pictures[assetId];
-    commit({ ...town, custom: pictures, objects: objects.filter((item) => item.asset !== assetId), tiles: Object.fromEntries(Object.entries(town.tiles).filter(([, tile]) => tile !== assetId)) });
+    if (assetId) run({ type: "deletePicture", code: assetId });
     cancel();
   };
   const addAsset = (next: Asset) => {
     const id = `custom-${crypto.randomUUID()}`;
-    commit({ ...town, custom: { ...custom, [id]: next } });
+    run({ type: "setPicture", code: id, patch: next });
     work(next.layer);
     setFile(null);
     setTab("add");
@@ -169,7 +143,7 @@ export default function TownBuilder({ town, theme, onChange, onClose }: TownBuil
     if (!backup) return;
     const next = readTown(await backup.text());
     if (!next) return setWarning("That file is not a backup of this town");
-    setQuestion({ message: "Replace this town?", description: "The backup you chose will take the place of the town you see now.", confirmText: "REPLACE", onConfirm: () => { commit(next); cancel(); } });
+    setQuestion({ message: "Replace this town?", description: "The backup you chose will take the place of the town you see now.", confirmText: "REPLACE", onConfirm: () => { run({ type: "replace", town: next }); cancel(); } });
   };
   const choosePicture = (e: ChangeEvent<HTMLInputElement>) => {
     const next = e.target.files?.[0];
@@ -199,7 +173,7 @@ export default function TownBuilder({ town, theme, onChange, onClose }: TownBuil
   });
 
   const nudge = (x: number, y: number) => {
-    if (object) update(object.id, { dx: clamp((object.dx ?? 0) + x), dy: clamp((object.dy ?? 0) + y) });
+    if (object) run({ type: "move", id: object.id, to: { dx: clamp((object.dx ?? 0) + x), dy: clamp((object.dy ?? 0) + y) } });
     else setOffset({ dx: clamp(offset.dx + x), dy: clamp(offset.dy + y) });
   };
   const pad = (label: string, onStep: (x: number, y: number) => void) => (
@@ -215,7 +189,7 @@ export default function TownBuilder({ town, theme, onChange, onClose }: TownBuil
       {LAYERS.slice(0, 2).toReversed().map(({ level, name }) => <button key={level} type="button" aria-pressed={value === level} onClick={() => onPick(level)} className={townStyles.layerChoice}>{level} {name}</button>)}
     </div>
   );
-  const copyLayer = object && switcher("This copy is on", object.layer, (level) => { if (level !== object.layer && update(object.id, { layer: level })) { setLayer(level); setHidden({ ...hidden, [level]: false }); } });
+  const copyLayer = object && switcher("This copy is on", object.layer, (level) => { if (level !== object.layer && run({ type: "setLayer", id: object.id, layer: level })) { setLayer(level); setHidden({ ...hidden, [level]: false }); } });
   const guideButton = <button type="button" onClick={() => setGuiding(true)} aria-label="How layers work" className={`${square} rounded-full! font-helvetica font-bold md:size-7.5`}>?</button>;
 
   const layerRows = (
@@ -255,7 +229,7 @@ export default function TownBuilder({ town, theme, onChange, onClose }: TownBuil
     <div className="grid grid-cols-2 gap-2">
       <button type="button" onClick={download} className={fileButton}><TbDownload size={17} />Download</button>
       <label className={fileButton}><TbUpload size={17} />Restore<input type="file" accept="application/json,.json" onChange={restore} className="sr-only" /></label>
-      <button type="button" onClick={() => setQuestion({ message: "Reset the town?", description: "Every item goes back to the starting layout. Pictures you added stay in your assets.", confirmText: "RESET", onConfirm: () => { commit({ ...createTown(), custom }); cancel(); } })} className={`${fileButton} col-span-2`}><TbRefresh size={17} />Reset to the starting town</button>
+      <button type="button" onClick={() => setQuestion({ message: "Reset the town?", description: "Every item goes back to the starting layout. Pictures you added stay in your assets.", confirmText: "RESET", onConfirm: () => { run({ type: "replace", town: { ...createTown(), custom } }); cancel(); } })} className={`${fileButton} col-span-2`}><TbRefresh size={17} />Reset to the starting town</button>
     </div>
   );
 
@@ -281,34 +255,33 @@ export default function TownBuilder({ town, theme, onChange, onClose }: TownBuil
     : isCustom && <button type="button" onClick={() => setQuestion({ message: "Delete this picture?", description: "Every copy of it in the town will be removed too.", confirmText: "DELETE", onConfirm: removeAsset })} aria-label="Delete this picture and every copy" className={`${pill} bg-diwa-magenta text-white`}><TbTrash size={20} /><span className="max-md:hidden">DELETE PICTURE</span></button>;
   const pads = object && (
     <>
-      {pad("Move by tile", (x, y) => update(object.id, { x: object.x + x, y: object.y + y }))}
+      {pad("Move by tile", (x, y) => run({ type: "move", id: object.id, to: { x: object.x + x, y: object.y + y } }))}
       {pad("Nudge by 1px", nudge)}
     </>
   );
 
   return (
     <div role="dialog" aria-label="Edit Town" className="grid-paper fixed inset-0 z-60 overflow-hidden bg-diwa-blue font-franklin [--grid-color:rgb(255_255_255/0.14)] text-diwa-dark-blue minimal:[--grid-color:rgb(255_255_255/0.32)]">
-      <TownMap
+      <ThemedMap
         town={town}
         theme={theme}
-        view={view}
-        onView={setView}
+        camera={camera}
         layer={layer}
         hidden={hidden}
         armed={Boolean(tool)}
         selected={selected}
-        ghost={tool ? { asset: tool, layer, ...offset } : null}
+        ghost={ghost}
         grid={grid}
         onObject={(id) => { cancel(); setSelected(id); }}
         onTile={handleTile}
-        onMove={(id, x, y) => { cancel(); setSelected(id); update(id, { x, y }); }}
+        onMove={(id, x, y) => { cancel(); setSelected(id); run({ type: "move", id, to: { x, y } }); }}
         onBlocked={setBlocked}
         onCancel={cancel}
         className={`inset-x-0 top-16.5 text-white ${asset ? "bottom-81" : "bottom-71"} [--map-width:215cqw] md:top-27.5 md:right-4 md:bottom-69 md:left-79.5 md:[--map-width:98cqw] xl:top-21 minimal:md:top-20 minimal:md:right-100 minimal:md:bottom-4 minimal:md:left-4`}
       />
       <header className="absolute inset-x-3.5 top-3.5 z-30 flex items-center gap-2.5 md:inset-x-6.5 md:top-2 md:gap-3.5 minimal:md:top-5 minimal:md:right-104">
-        <button type="button" disabled={!history.past.length} onClick={undo} aria-label="Undo" className={`${pill} bg-white disabled:cursor-default disabled:bg-diwa-light-gray`}><TbArrowBackUp size={20} /><span className="max-xl:hidden">UNDO</span></button>
-        <button type="button" disabled={!history.future.length} onClick={redo} aria-label="Redo" className={`${pill} bg-white disabled:cursor-default disabled:bg-diwa-light-gray`}><TbArrowForwardUp size={20} /><span className="max-xl:hidden">REDO</span></button>
+        <button type="button" disabled={!canUndo} onClick={undo} aria-label="Undo" className={`${pill} bg-white disabled:cursor-default disabled:bg-diwa-light-gray`}><TbArrowBackUp size={20} /><span className="max-xl:hidden">UNDO</span></button>
+        <button type="button" disabled={!canRedo} onClick={redo} aria-label="Redo" className={`${pill} bg-white disabled:cursor-default disabled:bg-diwa-light-gray`}><TbArrowForwardUp size={20} /><span className="max-xl:hidden">REDO</span></button>
         <span role="status" className="flex-1 text-right text-sm text-white max-md:text-center max-md:text-xs md:max-xl:invisible minimal:md:invisible">{stored.failed ? "Save failed" : changed ? "Unsaved changes" : <>Saved<span className="max-md:hidden"> on this device</span></>}</span>
         <button type="button" onClick={save} aria-label="Save town" className={`${pill} bg-white minimal:md:hidden`}><TbDeviceFloppy size={20} /><span className="max-md:hidden">SAVE</span></button>
         <button type="button" onClick={leave} className={`${pill} bg-diwa-orange max-md:px-4 minimal:md:hidden`}><TbArrowRight size={20} className="max-md:hidden" />VIEW TOWN</button>
@@ -336,7 +309,7 @@ export default function TownBuilder({ town, theme, onChange, onClose }: TownBuil
           </button>
         ))}
       </div>
-      <MapZoom view={view} onView={setView} className={`right-7 bottom-75.5 z-21 max-md:right-auto max-md:left-3.5 minimal:md:right-auto minimal:md:bottom-6 minimal:md:left-6 ${asset ? "max-md:bottom-88" : "max-md:bottom-78"}`} />
+      <MapZoom camera={camera} className={`right-7 bottom-75.5 z-21 max-md:right-auto max-md:left-3.5 minimal:md:right-auto minimal:md:bottom-6 minimal:md:left-6 ${asset ? "max-md:bottom-88" : "max-md:bottom-78"}`} />
       <p className={`pointer-events-none absolute right-3.5 z-21 hidden h-9 items-center gap-2 rounded-lg border border-white/60 bg-diwa-dark-blue/60 px-3 font-helvetica text-xs font-bold tracking-widest text-white minimal:flex md:right-104 md:bottom-7 ${asset ? "max-md:bottom-89" : "max-md:bottom-79"}`}><TbHammer size={16} />BUILD MODE</p>
       <section aria-label="Add and edit" className={`absolute inset-x-0 bottom-0 z-25 flex h-71 flex-col drop-shadow-[0_-5px_0_var(--color-diwa-dark-blue)] minimal:drop-shadow-[0_-1px_3px_rgb(0_55_123/0.18)] minimal:md:hidden ${asset ? "max-md:h-85" : "max-md:h-75"}`}>
         <div aria-hidden="true" className="torn h-7 bg-white minimal:flex minimal:h-5 minimal:justify-center minimal:rounded-t-3xl minimal:pt-2.5"><span className="hidden h-1 w-10 rounded-full bg-diwa-light-gray minimal:block" /></div>

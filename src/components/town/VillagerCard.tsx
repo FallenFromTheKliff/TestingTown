@@ -1,6 +1,7 @@
 import { TbX } from "react-icons/tb";
 
-import { VILLAGERS, assetOf } from "../../data/townData";
+import { VILLAGERS, catalog } from "../../data/townData";
+import { assetOf } from "../../engine/grid/catalog.ts";
 import { townStyles } from "../../utils/styles";
 
 import type { CSSProperties } from "react";
@@ -23,7 +24,7 @@ export default function VillagerCard({ id, flipped, style, present, onPick, onCl
       <span aria-hidden="true" className={`absolute top-[calc(50%-var(--shift))] size-5 -translate-y-1/2 border-b-2 border-l-2 border-diwa-dark-blue bg-white minimal:border-0 max-md:hidden ${flipped ? "-right-2.75 rotate-225" : "-left-2.75 rotate-45"}`} />
       <button type="button" onClick={onClose} aria-label="Close" className={`${townStyles.close} absolute top-2.5 right-2.5`}><TbX size={22} /></button>
       <div className="flex items-center gap-3.5 pr-10">
-        <span aria-hidden="true" style={{ backgroundImage: `url(${assetOf(id).src})` }} className="portrait block shrink-0 size-19 rounded-xl" />
+        <span aria-hidden="true" style={{ backgroundImage: `url(${assetOf(catalog, id).src})` }} className="portrait block shrink-0 size-19 rounded-xl" />
         <div>
           <h2 className="font-helvetica text-xl/tight font-bold">{name}</h2>
           <p className="mt-1 text-diwa-dark-blue/75">{role}</p>
@@ -33,7 +34,7 @@ export default function VillagerCard({ id, flipped, style, present, onPick, onCl
       <div className="flex gap-2.5">
         {friends.map((friend) => (
           <button key={friend} type="button" onClick={() => onPick(friend)} className="flex flex-1 cursor-pointer items-center gap-2 rounded-2xl border-2 border-diwa-dark-blue p-1.5 minimal:border-transparent minimal:bg-diwa-dark-blue/5 font-helvetica text-sm font-bold hover:bg-diwa-cyan/10">
-            <span aria-hidden="true" style={{ backgroundImage: `url(${assetOf(friend).src})` }} className="portrait block shrink-0 size-11.5 rounded-lg" />
+            <span aria-hidden="true" style={{ backgroundImage: `url(${assetOf(catalog, friend).src})` }} className="portrait block shrink-0 size-11.5 rounded-lg" />
             {VILLAGERS[friend].name.split(" ")[0]}
           </button>
         ))}

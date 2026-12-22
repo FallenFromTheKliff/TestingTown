@@ -1,20 +1,21 @@
 import { TbArticle, TbBook, TbChecklist, TbPuzzle, TbRobot, TbSchool, TbTable, TbTag } from "react-icons/tb";
 
+import { SCHEMA_VERSION, type Asset, type AssetDef, type BuildingDef, type NpcDef, type Placement, type Town } from "../engine/contract/bundle.ts";
+import { assetOf, openCatalog, paletteOf } from "../engine/grid/catalog.ts";
+import { crossingsOf, groundAt } from "../engine/grid/ground.ts";
+import { validateTown } from "../engine/grid/validate.ts";
+import { spawnWalkers, walkGrid } from "../engine/grid/walking.ts";
+import { demoUser } from "./navInfo";
+
 import type { IconType } from "react-icons";
 import type { Role, User } from "../types/authTypes";
 
-export interface Placement { id: string; asset: string; x: number; y: number; layer: number; dx?: number; dy?: number; flip?: boolean };
-export interface Asset { name: string; src: string; width: number; height: number; category: string; layer: number; cols?: number; rows?: number; base?: number; scale?: number };
-export interface Town { version: number; cols: number; rows: number; objects: Placement[]; tiles: Record<string, string>; custom?: Record<string, Partial<Asset>> };
-export interface View { x: number; y: number; zoom: number };
 export type Theme = "neobrutalist" | "minimalist";
 interface Building { name: string; color: string; icon: IconType; tag: string; does: string; heading: string; crumbs: string[]; visit?: boolean; roles?: Role[]; x: number; y: number; flip?: boolean };
 interface Villager { name: string; role: string; image: string; friends: string[] };
 
 const TOWN_VERSION = 6;
 const MAP_SIZE = 37;
-const CROSSINGS = [11, 24];
-export const LAYERS = [{ level: 3, name: "Top" }, { level: 2, name: "Objects" }, { level: 1, name: "Ground" }];
 
 export const BUILDINGS: Record<string, Building> = {
   textbook: { name: "Textbook", color: "red", icon: TbBook, tag: "Additional print materials", does: "Browse the print materials that go with the textbooks: worksheets, handouts and teacher aids. The textbooks themselves are not included.", heading: "FIND IT BY", crumbs: ["School year", "Grade level", "Subject"], x: 5, y: 2 },
@@ -26,8 +27,6 @@ export const BUILDINGS: Record<string, Building> = {
   sales: { name: "Sales Space", color: "red", icon: TbTag, tag: "Sales team only", does: "Presentations of the different Diwa products, for use by the sales team.", heading: "FIND IT BY", crumbs: ["Product"], roles: ["ADMIN"], x: 5, y: 14 },
   desk: { name: "Teacher's Desk", color: "blue", icon: TbTable, tag: "Files for teachers", does: "Open the folders and files shared with teachers.", heading: "FIND IT BY", crumbs: ["Type", "Folder"], roles: ["TEACHER", "ADMIN"], x: 5, y: 30 }
 };
-
-export const opensFor = (asset: string, role?: Role) => asset in BUILDINGS && (!role || (BUILDINGS[asset].roles ?? [role]).includes(role));
 
 export const VILLAGERS: Record<string, Villager> = {
   mica: { name: "Mica Reyes", role: "Grade 5 student", image: "girl-pigtails", friends: ["tala", "dante"] },
@@ -91,60 +90,17 @@ const ASSETS: Record<string, Asset> = Object.fromEntries([
   ...props.map(([id, name, size, cols, rows, base]) => [id, { name, src: `/assets/decoration/${id}.png`, width: size, height: size, cols, rows, base, category: "decoration", layer: 3 }]),
   ...people.map(([id, name]) => [id, character(name, `/assets/characters/${id}.png`)])
 ]);
-const CHARACTERS: Record<string, Asset> = { ...Object.fromEntries(Object.entries(VILLAGERS).map(([id, { name, image }]) => [id, character(name, `/assets/characters/${image}.png`)])), visitor: character("You", "") };
 
-export const ASSET_IDS = Object.keys(ASSETS);
+const defs = Object.entries(ASSETS).map(([code, asset]): AssetDef => ({ cols: asset.width / 64, rows: asset.height / 64, base: 0, ...asset, code }));
+const buildings = Object.entries(BUILDINGS).filter(([, { roles }]) => !roles || roles.includes(demoUser.role)).map(([code, { name, tag, does, heading, crumbs }]): BuildingDef => ({ code, name, asset: code, route_path: null, external_url: null, tag, description: does, sign_heading: heading, crumbs }));
+const npcs = Object.entries(VILLAGERS).map(([code, { name, role, image, friends }]): NpcDef => ({ code, name, role_label: role, asset: image, behavior: "WANDER", walk_speed: 0.8, rest_seconds: 3, friends, interactions: [] }));
 
-export const assetOf = (id: string, custom: Town["custom"] = {}) => {
-  const asset: Asset = { ...(ASSETS[id] ?? CHARACTERS[id] ?? { name: "Picture", src: "", width: 64, height: 64, category: "custom", layer: 2 }), ...custom[id] };
-  const scale = asset.scale ?? 1;
-  const span = (tiles: number) => Math.max(1, Math.ceil(tiles * scale));
-  const cols = span(asset.cols ?? asset.width / 64);
-  const rows = asset.rows ? span(asset.rows) : Math.min(cols, span(asset.height / 64));
-  return { ...asset, scale, cols, rows, width: asset.width * scale, height: asset.height * scale, base: (asset.base ?? 0) * scale };
-};
+export const catalog = openCatalog({ assets: defs, buildings, npcs });
+export const BUILDER_ASSETS = [...paletteOf(catalog), ...people.map(([id]) => id)];
 
-export const tileOf = (id: string, theme: Theme, custom?: Town["custom"]) => theme === "minimalist" && id in plainTiles ? tileSrc(plainTiles[id], theme) : assetOf(id, custom).src;
-
-export const footprintOf = ({ asset, flip }: Pick<Placement, "asset" | "flip">, custom?: Town["custom"]) => {
-  const size = assetOf(asset, custom);
-  return flip ? { ...size, cols: size.rows, rows: size.cols } : size;
-};
-
-export const spriteBox = (object: Placement, custom?: Town["custom"]) => {
-  const { x, y, dx = 0, dy = 0 } = object;
-  const { cols, rows, width, height, base } = footprintOf(object, custom);
-  return { left: (x - y) * 32 + (cols - rows) * 16 + dx, bottom: (x + y) * 16 + (cols + rows) * 8 + base + dy, width, height };
-};
-
-export const doorOf = ({ x, y, flip }: Placement) => flip ? { x: x + 1, y: y + 3 } : { x: x + 3, y: y + 1 };
-
-export const mapBox = ({ cols, rows }: Town) => {
-  const width = (cols + rows) * 32 + 116;
-  const height = (cols + rows) * 16 + 122;
-  return { x: -rows * 32 - 58, y: -64, width, height, cx: width / 2 - rows * 32 - 58, cy: height / 2 - 64 };
-};
-
-export const homeView: View = { x: 0, y: 0, zoom: 1 };
-export const zoomView = (view: View, delta: number): View => {
-  const zoom = Math.min(2.5, Math.max(0.5, view.zoom + delta));
-  return { x: view.x * zoom / view.zoom, y: view.y * zoom / view.zoom, zoom };
-};
-
-export const groundAt = ({ tiles, custom, cols, rows }: Town, x: number, y: number) => {
-  const tile = tiles[`${x},${y}`];
-  if (tile && (tile in ASSETS || custom?.[tile])) return tile;
-  const near = (from: number, to: number) => CROSSINGS.some((line) => [x, y].some((value) => value >= line + from && value <= line + to));
-  return near(0, 1) ? "road" : near(-1, 2) || Math.min(x, y, cols - 1 - x, rows - 1 - y) === 0 ? "sidewalk" : "grass";
-};
+export const tileOf = (id: string, theme: Theme, custom?: Town["custom"]) => theme === "minimalist" && id in plainTiles ? tileSrc(plainTiles[id], theme) : assetOf(catalog, id, custom).src;
 
 const corners = (x: number, y: number) => [[x, y], [x + 1, y], [x, y + 1], [x + 1, y + 1]];
-export const crossingsOf = (town: Town) => {
-  const natural = CROSSINGS.flatMap((x) => CROSSINGS.map((y) => [x, y])).filter(([x, y]) => corners(x, y).every(([a, b]) => !town.tiles[`${a},${b}`]));
-  const painted = Object.entries(town.tiles).filter(([, tile]) => tile === "intersection").map(([key]) => key.split(",").map(Number)).filter(([x, y]) => corners(x, y).slice(1).every(([a, b]) => town.tiles[`${a},${b}`] === "road"));
-  return [...natural, ...painted].filter(([x, y]) => x + 1 < town.cols && y + 1 < town.rows);
-};
-
 export const groundOf = (town: Town, theme: Theme) => {
   const { cols, rows, custom } = town;
   const plain = theme === "minimalist";
@@ -174,7 +130,7 @@ export const groundOf = (town: Town, theme: Theme) => {
     }
     if (tile === "grass") return [tileSrc((x + y) % 2 ? "grass-tile-variant-2" : x % 6 === 4 && y % 6 === 4 ? "grass-tile-variant-3" : "grass-tile"), 0];
     if (tile === "sidewalk" && (x + y * 2) % 7 === 0) return [tileSrc("sidewalk-tile-variant-2"), 0];
-    if (surfaceAt(x, y) !== "road") return [assetOf(tile, custom).src, 0];
+    if (surfaceAt(x, y) !== "road") return [assetOf(catalog, tile, custom).src, 0];
     const [file, turns] = roadArt(x, y);
     return [tileSrc(file), turns];
   };
@@ -183,7 +139,7 @@ export const groundOf = (town: Town, theme: Theme) => {
   for (let y = 0; y < rows; y++) for (let x = 0; x < cols; x++) {
     const [src, turns] = artOf(x, y);
     const tile = tiles[`${src}${turns}`] ??= { src, turns, d: "" };
-    tile.d += `M${x * 64} ${y * 64}h64v64h-64z`;
+    tile.d += `M${x * 64 - 0.5} ${y * 64 - 0.5}h65v65h-65z`;
     if (x && surfaceAt(x, y) !== surfaceAt(x - 1, y)) edges += `M${x * 64} ${y * 64}v64`;
     if (y && surfaceAt(x, y) !== surfaceAt(x, y - 1)) edges += `M${x * 64} ${y * 64}h64`;
   }
@@ -191,7 +147,7 @@ export const groundOf = (town: Town, theme: Theme) => {
 };
 
 const wave = (n: number) => 36 + Math.sin(n * 1.9) * 9 + Math.sin(n * 4.7) * 6;
-export const rimOf = ({ cols, rows }: Town, straight = false) => {
+export const rimOf = (cols: number, rows: number, straight = false) => {
   const [w, h] = [cols * 64 + 36, rows * 64 + 36];
   const plan = straight ? [[[-36, -36], [w, -36]], [[w, -36], [w, h]], [[w, h], [-36, h]], [[-36, h], [-36, -36]]] : [
     Array.from({ length: cols + 1 }, (_, i) => [i * 64, -wave(i)]),
@@ -208,28 +164,6 @@ export const rimOf = ({ cols, rows }: Town, straight = false) => {
     soil: side(32),
     stones: [right, front].flatMap((edge) => edge.filter((_, i) => i % 4 === 2)).map(([x, y]) => `M${x - 8} ${y + 22}l4-5h8l4 5-4 5h-8Z`).join("")
   };
-};
-
-export const paintTile = (town: Town, tile: string, x: number, y: number): Town => {
-  const cells = tile === "intersection" ? { [`${x},${y}`]: tile, [`${x + 1},${y}`]: "road", [`${x},${y + 1}`]: "road", [`${x + 1},${y + 1}`]: "road" } : { [`${x},${y}`]: tile };
-  return { ...town, tiles: { ...town.tiles, ...cells } };
-};
-
-export const blockedBy = (town: Town, placement: Placement) => {
-  const { id, x, y, layer } = placement;
-  const { cols, rows } = footprintOf(placement, town.custom);
-  if (x < 0 || y < 0 || x + cols > town.cols || y + rows > town.rows) return "That goes past the edge of the map";
-  const other = town.objects.find((object) => {
-    const size = footprintOf(object, town.custom);
-    return object.id !== id && object.layer === layer && x < object.x + size.cols && object.x < x + cols && y < object.y + size.rows && object.y < y + rows;
-  });
-  return other ? `${assetOf(other.asset, town.custom).name} is already there on Layer ${layer}` : "";
-};
-
-export const resizeTown = (town: Town, cols: number, rows: number): Town | string => {
-  if (Math.min(cols, rows) < 4 || Math.max(cols, rows) > 64) return "A map can be 4 to 64 tiles wide";
-  const outside = town.objects.filter((object) => object.x + footprintOf(object, town.custom).cols > cols || object.y + footprintOf(object, town.custom).rows > rows).map(({ asset }) => assetOf(asset, town.custom).name);
-  return outside.length ? `Move these away from the edge first: ${[...new Set(outside)].join(", ")}` : { ...town, cols, rows };
 };
 
 const scenery: [string, number, number, boolean?][] = [
@@ -267,43 +201,14 @@ export const createTown = (): Town => {
   const buildings = Object.entries(BUILDINGS).map(([asset, { x, y, flip }]) => ({ id: asset, asset, x, y, layer: 2, flip }));
   const town: Town = { version: TOWN_VERSION, cols: MAP_SIZE, rows: MAP_SIZE, tiles: {}, objects: [...buildings, ...scenery.map(([asset, x, y, flip]) => ({ id: `${asset}-${x}-${y}`, asset, x, y, layer: 3, flip }))] };
   const paved = { ...town, tiles: Object.fromEntries([...plaza.map(([x, y]) => [`${x},${y}`, "sidewalk"]), ...buildings.flatMap((building) => doorway(town, building)).map(([x, y]) => [`${x},${y}`, "walkway"])]) };
-  return { ...paved, objects: [...paved.objects, ...spawnVillagers(paved)] };
-};
-
-const lanes = (size: number) => [0, size - 1, ...CROSSINGS.flatMap((line) => [line - 1, line + 2])];
-const crosswalk = (along: number, across: number, size: number) => CROSSINGS.some((line) => along === line || along === line + 1) && lanes(size).includes(across);
-
-export const walkGrid = (town: Town) => {
-  const taken = new Set(town.objects.flatMap((object) => {
-    const { cols, rows } = footprintOf(object, town.custom);
-    return Array.from({ length: cols * rows }, (_, index) => `${object.x + index % cols},${object.y + Math.floor(index / cols)}`);
-  }));
-  const grid = new Set<string>();
-  for (let y = 0; y < town.rows; y++) for (let x = 0; x < town.cols; x++) {
-    const ground = groundAt(town, x, y);
-    const open = ground === "sidewalk" || ground === "walkway" || ground === "road" && (crosswalk(x, y, town.rows) || crosswalk(y, x, town.cols));
-    if (open && !taken.has(`${x},${y}`)) grid.add(`${x},${y}`);
-  }
-  return grid;
-};
-
-export const spawnVillagers = (town: Town, grid = walkGrid(town)): Placement[] => {
-  const spots = [...grid].filter((key) => groundAt(town, ...key.split(",").map(Number) as [number, number]) === "sidewalk");
-  return Object.keys(VILLAGERS).flatMap((id, index, all) => {
-    const [x, y] = spots[Math.floor((index + 0.5) * spots.length / all.length)]?.split(",").map(Number) ?? [];
-    return x === undefined ? [] : { id, asset: id, x, y, layer: 2 };
-  });
+  return { ...paved, objects: [...paved.objects, ...spawnWalkers(paved, catalog, walkGrid(paved, catalog))] };
 };
 
 export const readTown = (text: string): Town | null => {
   try {
     const town: Town = JSON.parse(text);
-    const custom = town.custom ?? {};
-    const sized = town.version === TOWN_VERSION && [town.cols, town.rows].every((size) => Number.isInteger(size) && size >= 4 && size <= 64);
-    const pictures = Object.entries(custom).every(([id, { src }]) => id in ASSETS || id in VILLAGERS ? !src : src?.startsWith("data:image/"));
-    const unique = new Set(town.objects.map(({ id }) => id)).size === town.objects.length;
-    const placed = town.objects.every((object) => [object.x, object.y].every(Number.isInteger) && [2, 3].includes(object.layer) && (object.asset in ASSETS || object.asset in VILLAGERS || object.asset in custom) && !blockedBy(town, object));
-    return sized && pictures && unique && placed && town.tiles ? town : null;
+    const read = town.version === TOWN_VERSION ? validateTown(JSON.stringify({ ...town, version: SCHEMA_VERSION }), catalog) : null;
+    return read && { ...read, version: TOWN_VERSION };
   } catch {
     return null;
   }
