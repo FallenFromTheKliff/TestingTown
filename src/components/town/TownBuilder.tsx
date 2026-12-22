@@ -22,6 +22,8 @@ const arrows = [["up", TbArrowUp, 0, -1, "col-start-2"], ["left", TbArrowLeft, -
 const tabs = [["add", "Add", TbPlus], ["map", "Map & Backup", TbGrid4X4]] as const;
 const { pill, square, choice, fileButton, field, heading } = townStyles;
 const act = window.matchMedia("(pointer: coarse)").matches ? "Tap" : "Click";
+const MIN_PIXELS = 16;
+const layoutOf = (town: Town) => JSON.stringify({ ...town, custom: undefined });
 const clamp = (value: number) => Math.max(-MAX_NUDGE, Math.min(MAX_NUDGE, value));
 
 interface Question { message: string; description: string; confirmText: string; cancelText?: string; onConfirm: () => void };
@@ -29,12 +31,13 @@ interface Question { message: string; description: string; confirmText: string; 
 interface TownBuilderProps {
   town: Town;
   theme: Theme;
-  onChange: (town: Town) => void;
+  onSave: (town: Town) => void;
   onClose: () => void;
 }
 
-export default function TownBuilder({ town, theme, onChange, onClose }: TownBuilderProps) {
-  const { canUndo, canRedo, undo, redo, run: edit } = useEditor(town, catalog, onChange);
+export default function TownBuilder({ town: savedTown, theme, onSave, onClose }: TownBuilderProps) {
+  const [town, setTown] = useState(savedTown);
+  const { canUndo, canRedo, undo, redo, run: edit } = useEditor(town, catalog, setTown);
   const camera = useCamera();
   const [stored, setStored] = useState({ town, failed: false });
   const [layer, setLayer] = useState(2);
@@ -47,13 +50,13 @@ export default function TownBuilder({ town, theme, onChange, onClose }: TownBuil
   const [category, setCategory] = useState("all");
   const [tab, setTab] = useState<typeof tabs[number][0]>("add");
   const [moving, setMoving] = useState(true);
+  const [sizing, setSizing] = useState<number | null>(null);
   const [warning, setWarning] = useState("");
   const [blocked, setBlocked] = useState("");
   const [guiding, setGuiding] = useState(false);
   const [file, setFile] = useState<File | null>(null);
   const [question, setQuestion] = useState<Question | null>(null);
-  const storedText = useMemo(() => JSON.stringify(stored.town), [stored.town]);
-  const changed = useMemo(() => JSON.stringify(town) !== storedText, [town, storedText]);
+  const changed = useMemo(() => town !== stored.town && (town.custom !== stored.town.custom || layoutOf(town) !== layoutOf(stored.town)), [town, stored.town]);
   useUnsavedGuard(changed);
   const { cols, rows, custom, objects } = town;
   const object = objects.find(({ id }) => id === selected);
@@ -72,8 +75,11 @@ export default function TownBuilder({ town, theme, onChange, onClose }: TownBuil
     : armed ? armed.layer === 1 ? `${act} tiles to paint ${armed.name.toLowerCase()}` : `${act} a free tile to place ${armed.name}`
     : layer === 1 ? "Pick a ground tile below, then paint the map" : `Pick something to add to Layer\u00A0${layer}, or ${act.toLowerCase()} an item to edit it`;
 
-  const save = () => saveTown(town).then(() => setStored({ town, failed: false }), () => setStored({ town, failed: true }));
-  const leave = () => changed ? setQuestion({ message: "Leave without saving?", description: "The changes you made since your last save will be lost.", confirmText: "LEAVE", cancelText: "STAY", onConfirm: () => { onChange(stored.town); onClose(); } }) : onClose();
+  const save = () => {
+    if (changed) onSave(town);
+    saveTown(town).then(() => setStored({ town, failed: false }), () => setStored({ town, failed: true }));
+  };
+  const leave = () => changed ? setQuestion({ message: "Leave without saving?", description: "The changes you made since your last save will be lost.", confirmText: "LEAVE", cancelText: "STAY", onConfirm: onClose }) : onClose();
   const cancel = () => {
     setTool(null);
     setSelected(null);
@@ -117,7 +123,10 @@ export default function TownBuilder({ town, theme, onChange, onClose }: TownBuil
   const resize = (x: number, y: number) => run({ type: "resize", cols: cols + x, rows: rows + y });
 
   const updateAsset = (patch: Partial<Asset>) => { if (assetId) run({ type: "setPicture", code: assetId, patch }); };
-  const rescale = (value: string) => { if (Number(value) !== asset?.scale) updateAsset({ scale: Number(value) }); };
+  const rescale = () => {
+    if (sizing && sizing !== asset?.scale) updateAsset({ scale: sizing });
+    setSizing(null);
+  };
   const removeAsset = () => {
     if (assetId) run({ type: "deletePicture", code: assetId });
     cancel();
@@ -247,7 +256,7 @@ export default function TownBuilder({ town, theme, onChange, onClose }: TownBuil
     <>
       <label>Asset name<input key={asset.name} defaultValue={asset.name} onBlur={(e) => { const name = e.target.value.trim(); if (name && name !== asset.name) updateAsset({ name }); }} className={field} /></label>
       <label>Category<select value={asset.category} onChange={(e) => updateAsset({ category: e.target.value })} className={`${field} capitalize`}>{categories.slice(1).map((item) => <option key={item} value={item}>{item}</option>)}</select></label>
-      {asset.layer > 1 && <label>Display scale {Math.round(asset.scale * 100)}%<input key={asset.scale} type="range" min={0.5} max={2} step={0.05} defaultValue={asset.scale} onPointerUp={(e) => rescale(e.currentTarget.value)} onKeyUp={(e) => rescale(e.currentTarget.value)} className="mt-1 block h-8 w-full accent-diwa-orange minimal:accent-diwa-cyan" /></label>}
+      {asset.layer > 1 && <label>Display scale {Math.round((sizing ?? asset.scale) * 100)}%<input type="range" min={Math.min(0.5, Math.ceil(MIN_PIXELS * asset.scale / asset.width * 100) / 100)} max={2} step={0.01} value={sizing ?? asset.scale} onChange={(e) => setSizing(Number(e.target.value))} onPointerUp={rescale} onPointerCancel={() => setSizing(null)} onKeyUp={rescale} className="mt-1 block h-8 w-full accent-diwa-orange minimal:accent-diwa-cyan" /></label>}
     </>
   );
   const newCopies = asset && asset.layer > 1 && <div><span className="mb-1 block">New copies go on</span>{switcher("New copies go on", asset.layer, (level) => updateAsset({ layer: level }))}</div>;
@@ -274,7 +283,7 @@ export default function TownBuilder({ town, theme, onChange, onClose }: TownBuil
         grid={grid}
         onObject={(id) => { cancel(); setSelected(id); }}
         onTile={handleTile}
-        onMove={(id, x, y) => { cancel(); setSelected(id); run({ type: "move", id, to: { x, y } }); }}
+        onMove={(id, to) => { cancel(); setSelected(id); run({ type: "move", id, to }); }}
         onBlocked={setBlocked}
         onCancel={cancel}
         className={`inset-x-0 top-16.5 text-white ${asset ? "bottom-81" : "bottom-71"} [--map-width:215cqw] md:top-27.5 md:right-4 md:bottom-69 md:left-79.5 md:[--map-width:98cqw] xl:top-21 minimal:md:top-20 minimal:md:right-100 minimal:md:bottom-4 minimal:md:left-4`}
@@ -393,78 +402,80 @@ export default function TownBuilder({ town, theme, onChange, onClose }: TownBuil
           )}
         </div>
       </section>
-      <aside aria-label="Builder" className="absolute inset-y-0 right-0 z-30 hidden w-96 flex-col bg-white minimal:md:flex">
-        <div className="flex items-center gap-2 border-b border-diwa-dark-blue/10 px-5 py-4">
-          <span role="status" className="flex flex-1 items-center gap-1.5 text-sm whitespace-nowrap text-diwa-dark-blue/70"><span aria-hidden="true" className={`size-2 rounded-full ${status === "Saved" ? "bg-diwa-green" : "bg-diwa-orange"}`} />{status}</span>
-          <button type="button" onClick={save} className={`${pill} bg-diwa-dark-blue/5`}><TbDeviceFloppy size={20} />SAVE</button>
-          <button type="button" onClick={leave} className={`${pill} bg-diwa-orange`}><TbArrowRight size={20} />VIEW TOWN</button>
-        </div>
-        {asset ? (
-          <>
-            <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4">
-              <button type="button" onClick={cancel} className="flex min-h-9 cursor-pointer items-center gap-1.5 text-sm text-diwa-dark-blue/70 hover:text-diwa-dark-blue"><TbArrowLeft size={16} />Back to adding</button>
-              <div className="mt-2 flex items-center gap-3">
-                <span className="grid size-16 shrink-0 place-items-center rounded-xl bg-diwa-dark-blue/5"><img src={asset.src} alt="" className="size-12 object-contain" /></span>
-                <div className="min-w-0">
-                  <h2 className="truncate font-helvetica text-xl font-bold">{asset.name}</h2>
-                  <p className="text-sm text-diwa-dark-blue/70">{asset.cols} × {asset.rows} {asset.cols * asset.rows === 1 ? "tile" : "tiles"}, {object ? `column ${object.x + 1}, row ${object.y + 1}` : "changes every copy"}</p>
+      {theme === "minimalist" && (
+        <aside aria-label="Builder" className="absolute inset-y-0 right-0 z-30 flex w-96 flex-col bg-white max-md:hidden">
+          <div className="flex items-center gap-2 border-b border-diwa-dark-blue/10 px-5 py-4">
+            <span role="status" className="flex flex-1 items-center gap-1.5 text-sm whitespace-nowrap text-diwa-dark-blue/70"><span aria-hidden="true" className={`size-2 rounded-full ${status === "Saved" ? "bg-diwa-green" : "bg-diwa-orange"}`} />{status}</span>
+            <button type="button" onClick={save} className={`${pill} bg-diwa-dark-blue/5`}><TbDeviceFloppy size={20} />SAVE</button>
+            <button type="button" onClick={leave} className={`${pill} bg-diwa-orange`}><TbArrowRight size={20} />VIEW TOWN</button>
+          </div>
+          {asset ? (
+            <>
+              <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4">
+                <button type="button" onClick={cancel} className="flex min-h-9 cursor-pointer items-center gap-1.5 text-sm text-diwa-dark-blue/70 hover:text-diwa-dark-blue"><TbArrowLeft size={16} />Back to adding</button>
+                <div className="mt-2 flex items-center gap-3">
+                  <span className="grid size-16 shrink-0 place-items-center rounded-xl bg-diwa-dark-blue/5"><img src={asset.src} alt="" className="size-12 object-contain" /></span>
+                  <div className="min-w-0">
+                    <h2 className="truncate font-helvetica text-xl font-bold">{asset.name}</h2>
+                    <p className="text-sm text-diwa-dark-blue/70">{asset.cols} × {asset.rows} {asset.cols * asset.rows === 1 ? "tile" : "tiles"}, {object ? `column ${object.x + 1}, row ${object.y + 1}` : "changes every copy"}</p>
+                  </div>
+                </div>
+                <div key={assetId} className="mt-4 flex flex-col gap-3 text-sm">
+                  {fields}
+                  {object && <div><span className="mb-1 block">This copy is on</span>{copyLayer}</div>}
+                  {newCopies}
+                </div>
+                {object && <div className="mt-4 flex gap-6">{pads}</div>}
+              </div>
+              <div className="flex gap-2.5 border-t border-diwa-dark-blue/10 p-4 *:flex-1">
+                {trash}
+                <button type="button" onClick={cancel} className={`${pill} bg-diwa-dark-blue text-white`}><TbCheck size={20} />DONE</button>
+              </div>
+            </>
+          ) : (
+            <>
+              <div className="px-5 pt-4">
+                <div className="mb-2 flex items-center justify-between font-helvetica text-xs font-bold tracking-widest text-diwa-dark-blue/70">WORKING ON{guideButton}</div>
+                <div className="grid grid-cols-3 gap-2">
+                  {LAYERS.toReversed().map(({ level, name }) => (
+                    <div key={level} className="flex flex-col items-center">
+                      <button type="button" aria-pressed={layer === level} onClick={() => work(level)} className="flex h-16 w-full cursor-pointer flex-col items-center justify-center gap-0.5 rounded-xl bg-diwa-dark-blue/5 font-helvetica text-xs font-bold hover:bg-diwa-cyan/15 aria-pressed:bg-diwa-dark-blue aria-pressed:text-white"><LayerIcon level={level} active={layer === level} className="w-7" />{level} {name}</button>
+                      <button type="button" onClick={() => toggleLayer(level)} aria-label={`${hidden[level] ? "Show" : "Hide"} layer ${level}`} className="mt-0.5 flex h-8 cursor-pointer items-center gap-1 rounded-full px-2 text-xs text-diwa-dark-blue/70 hover:bg-diwa-cyan/10">{hidden[level] ? <TbEyeOff size={15} /> : <TbEye size={15} />}{hidden[level] ? "Hidden" : "Shown"}</button>
+                    </div>
+                  ))}
                 </div>
               </div>
-              <div key={assetId} className="mt-4 flex flex-col gap-3 text-sm">
-                {fields}
-                {object && <div><span className="mb-1 block">This copy is on</span>{copyLayer}</div>}
-                {newCopies}
+              <div role="tablist" className="mt-2 flex gap-6 border-b border-diwa-dark-blue/10 px-5">
+                {tabs.map(([id, label]) => <button key={id} type="button" role="tab" aria-selected={tab === id} onClick={() => { cancel(); setTab(id); }} className="-mb-px h-11 cursor-pointer border-b-3 border-transparent font-helvetica text-sm font-bold aria-selected:border-diwa-cyan">{label}</button>)}
               </div>
-              {object && <div className="mt-4 flex gap-6">{pads}</div>}
-            </div>
-            <div className="flex gap-2.5 border-t border-diwa-dark-blue/10 p-4 *:flex-1">
-              {trash}
-              <button type="button" onClick={cancel} className={`${pill} bg-diwa-dark-blue text-white`}><TbCheck size={20} />DONE</button>
-            </div>
-          </>
-        ) : (
-          <>
-            <div className="px-5 pt-4">
-              <div className="mb-2 flex items-center justify-between font-helvetica text-xs font-bold tracking-widest text-diwa-dark-blue/70">WORKING ON{guideButton}</div>
-              <div className="grid grid-cols-3 gap-2">
-                {LAYERS.toReversed().map(({ level, name }) => (
-                  <div key={level} className="flex flex-col items-center">
-                    <button type="button" aria-pressed={layer === level} onClick={() => work(level)} className="flex h-16 w-full cursor-pointer flex-col items-center justify-center gap-0.5 rounded-xl bg-diwa-dark-blue/5 font-helvetica text-xs font-bold hover:bg-diwa-cyan/15 aria-pressed:bg-diwa-dark-blue aria-pressed:text-white"><LayerIcon level={level} active={layer === level} className="w-7" />{level} {name}</button>
-                    <button type="button" onClick={() => toggleLayer(level)} aria-label={`${hidden[level] ? "Show" : "Hide"} layer ${level}`} className="mt-0.5 flex h-8 cursor-pointer items-center gap-1 rounded-full px-2 text-xs text-diwa-dark-blue/70 hover:bg-diwa-cyan/10">{hidden[level] ? <TbEyeOff size={15} /> : <TbEye size={15} />}{hidden[level] ? "Hidden" : "Shown"}</button>
-                  </div>
-                ))}
-              </div>
-            </div>
-            <div role="tablist" className="mt-2 flex gap-6 border-b border-diwa-dark-blue/10 px-5">
-              {tabs.map(([id, label]) => <button key={id} type="button" role="tab" aria-selected={tab === id} onClick={() => { cancel(); setTab(id); }} className="-mb-px h-11 cursor-pointer border-b-3 border-transparent font-helvetica text-sm font-bold aria-selected:border-diwa-cyan">{label}</button>)}
-            </div>
-            {tab === "add" ? (
-              <>
-                {armed ? (
-                  <div className="mx-5 mt-3 flex flex-col gap-2.5 rounded-xl bg-diwa-cyan/10 p-3">
-                    <div className="flex items-center gap-2">
-                      <p className="min-w-0 flex-1 truncate font-helvetica text-sm font-bold">{layer === 1 ? "Painting" : "Placing"} {armed.name}</p>
-                      {(layer > 1 || tool?.startsWith("custom-")) && <button type="button" onClick={() => { setDetailed(true); setMoving(false); }} aria-label="Asset details" className={square}><TbAdjustmentsHorizontal size={18} /></button>}
-                      <button type="button" onClick={cancel} className={`${pill} bg-diwa-orange`}><TbX size={18} />STOP</button>
+              {tab === "add" ? (
+                <>
+                  {armed ? (
+                    <div className="mx-5 mt-3 flex flex-col gap-2.5 rounded-xl bg-diwa-cyan/10 p-3">
+                      <div className="flex items-center gap-2">
+                        <p className="min-w-0 flex-1 truncate font-helvetica text-sm font-bold">{layer === 1 ? "Painting" : "Placing"} {armed.name}</p>
+                        {(layer > 1 || tool?.startsWith("custom-")) && <button type="button" onClick={() => { setDetailed(true); setMoving(false); }} aria-label="Asset details" className={square}><TbAdjustmentsHorizontal size={18} /></button>}
+                        <button type="button" onClick={cancel} className={`${pill} bg-diwa-orange`}><TbX size={18} />STOP</button>
+                      </div>
+                      {layer > 1 && <div className="flex items-center gap-1.5 text-sm"><span className="flex-1">Nudge by 1px</span>{arrows.map(([way, Icon, x, y]) => <button key={way} type="button" onClick={() => nudge(x, y)} aria-label={`Nudge ${way} by 1px`} className={square}><Icon size={18} /></button>)}</div>}
                     </div>
-                    {layer > 1 && <div className="flex items-center gap-1.5 text-sm"><span className="flex-1">Nudge by 1px</span>{arrows.map(([way, Icon, x, y]) => <button key={way} type="button" onClick={() => nudge(x, y)} aria-label={`Nudge ${way} by 1px`} className={square}><Icon size={18} /></button>)}</div>}
-                  </div>
-                ) : <div className="flex flex-wrap gap-2 px-5 pt-3">{chips}</div>}
-                <div className="mt-3 grid min-h-0 flex-1 auto-rows-max grid-cols-3 gap-2 overflow-y-auto px-5 pb-4 *:w-auto">{cards}</div>
-                <div className="border-t border-diwa-dark-blue/10 p-4">{picker("w-full")}</div>
-              </>
-            ) : (
-              <div className="flex min-h-0 flex-1 flex-col gap-2.5 overflow-y-auto px-5 py-4">
-                {gridToggle}
-                <h3 className={heading}>MAP SIZE</h3>
-                {sizeSteps}
-                <h3 className={heading}>BACKUP</h3>
-                {fileButtons}
-              </div>
-            )}
-          </>
-        )}
-      </aside>
+                  ) : <div className="flex flex-wrap gap-2 px-5 pt-3">{chips}</div>}
+                  <div className="mt-3 grid min-h-0 flex-1 auto-rows-max grid-cols-3 gap-2 overflow-y-auto px-5 pb-4 *:w-auto">{cards}</div>
+                  <div className="border-t border-diwa-dark-blue/10 p-4">{picker("w-full")}</div>
+                </>
+              ) : (
+                <div className="flex min-h-0 flex-1 flex-col gap-2.5 overflow-y-auto px-5 py-4">
+                  {gridToggle}
+                  <h3 className={heading}>MAP SIZE</h3>
+                  {sizeSteps}
+                  <h3 className={heading}>BACKUP</h3>
+                  {fileButtons}
+                </div>
+              )}
+            </>
+          )}
+        </aside>
+      )}
       {guiding && <LayersGuide town={town} theme={theme} onClose={() => setGuiding(false)} />}
       {file && <AddPicture key={`${file.name}${file.lastModified}${file.size}`} file={file} layer={layer} onChoose={setFile} onAdd={addAsset} onClose={() => setFile(null)} />}
       <ConfirmModal

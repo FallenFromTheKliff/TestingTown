@@ -23,7 +23,7 @@ export default memo(function Sprite({ object, catalog, custom, depth, walker = f
   const { id, asset, flip } = object;
   const size = footprintOf(catalog, object, custom);
   const { left, bottom, width, height } = boxAt(object, size);
-  const person = isPerson(catalog, asset);
+  const person = walker || isPerson(catalog, asset);
   const button = person && active && onChoose;
 
   return (

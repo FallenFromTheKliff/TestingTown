@@ -4,10 +4,12 @@ import type { Placement, Town } from "../contract/bundle.ts";
 import { footprintOf, isPerson, opensFor, type Catalog } from "../grid/catalog.ts";
 import { blockedBy } from "../grid/edits.ts";
 import type { Camera } from "../input/camera.ts";
+import type { Piece } from "../grid/joining.ts";
 import usePointer from "../input/usePointer.ts";
 import { byDepth } from "./depth.ts";
 import GroundLayer from "./GroundLayer.tsx";
-import { boxAt, gridLines, mapBox, outline } from "./projection.ts";
+import { anchorOnMap } from "./anchor.ts";
+import { boxAt, gridLines, mapBox, outline, toScreen } from "./projection.ts";
 import Sprite from "./Sprite.tsx";
 
 import "./town.css";
@@ -33,14 +35,17 @@ interface TownMapProps {
   selected?: string | null;
   /** Darken everything except the selected thing. */
   spotlight?: boolean;
-  ghost?: Omit<Placement, "id" | "x" | "y"> | null;
+  ghost?: Omit<Piece, "x" | "y"> | null;
+  /** Join fences end to end, with a plus sign on each open end. Needs onJoin to place them. */
+  snap?: boolean;
   /** People who walk. They are drawn at these places first; the NPC system then moves them. */
   walkers?: Placement[];
   visitor?: { x: number; y: number; src: string } | null;
   grid?: boolean;
   onObject?: (id: string) => void;
   onTile?: (x: number, y: number) => void;
-  onMove?: (id: string, x: number, y: number) => void;
+  onJoin?: (pieces: Piece[]) => void;
+  onMove?: (id: string, to: Partial<Piece>) => void;
   onBlocked?: (message: string) => void;
   onCancel?: () => void;
   /** Wrap the ground or the things, for example in an opening animation. */
@@ -60,40 +65,42 @@ interface TownMapProps {
  * Kept cheap on purpose: panning only moves one element, the ground is separate
  * from everything else, and things are sorted again only when they change.
  */
-export default function TownMap({ town, catalog, camera, stage, className = "", layer = 0, hidden = nothingHidden, armed = false, selected, spotlight = false, ghost, walkers = nobody, visitor, grid = false, onObject, onTile, onMove, onBlocked, onCancel, frameGround = plain, frameObjects = plain, labels, children }: TownMapProps) {
+export default function TownMap({ town, catalog, camera, stage, className = "", layer = 0, hidden = nothingHidden, armed = false, selected, spotlight = false, ghost, snap = false, walkers = nobody, visitor, grid = false, onObject, onTile, onJoin, onMove, onBlocked, onCancel, frameGround = plain, frameObjects = plain, labels, children }: TownMapProps) {
   const svg = useRef<SVGSVGElement>(null);
   const mover = useRef<HTMLDivElement>(null);
   const overlay = useRef<HTMLDivElement>(null);
   const { cols, rows, custom, objects } = town;
   const box = mapBox({ cols, rows });
-  const { held, hover, handlers } = usePointer({ svg, town, catalog, camera, ghost, onObject, onTile, onMove, onBlocked });
+  const { held, previews, ends, handlers } = usePointer({ svg, town, catalog, camera, ghost, snap, onObject, onTile, onJoin, onMove, onBlocked });
 
   useEffect(() => {
     camera?.attach(mover.current, overlay.current);
     return () => camera?.attach(null, null);
   }, [camera]);
 
-  const preview = useMemo(() => ghost && hover ? { ...ghost, id: "ghost", x: hover[0], y: hover[1] } : null, [ghost, hover]);
+  // A space cannot be typed at the start of an id, so these never match a real thing.
+  const ghosts = useMemo(() => previews.map((piece, index): Placement => ({ ...piece, id: ` ghost ${index}` })), [previews]);
   const scene = useMemo(() => {
-    const shown = objects.filter((object) => !hidden[object.layer]).map((object) => held?.id === object.id ? held : object);
-    return byDepth(catalog, preview && preview.layer > 1 ? [...shown, preview] : shown, custom);
-  }, [objects, hidden, held, preview, catalog, custom]);
+    const shown = objects.filter((object) => !hidden[object.layer] && !walkers.includes(object)).map((object) => held?.id === object.id ? held : object);
+    return byDepth(catalog, [...shown, ...ghosts.filter((piece) => piece.layer > 1)], custom);
+  }, [objects, hidden, held, ghosts, walkers, catalog, custom]);
 
-  const focus = held ?? preview ?? (layer ? objects.find(({ id }) => id === selected) : undefined);
+  const focus = held ?? ghosts[0] ?? (layer ? objects.find(({ id }) => id === selected) : undefined);
   const focusSize = focus && footprintOf(catalog, focus, custom);
   const focusBlocked = focus && blockedBy(town, catalog, focus);
   const lit = spotlight ? objects.find(({ id }) => id === selected) : undefined;
+  const litSize = lit && footprintOf(catalog, lit, custom);
   const guest = visitor && boxAt(visitor, visitorSize);
   const choose = layer ? undefined : onObject;
 
   const lookOf = ({ id, layer: level }: Placement) => {
-    if (id === "ghost") return "ghost";
+    if (id.startsWith(" ghost")) return "ghost";
     if (held?.id === id && focusBlocked) return "blocked";
     if (selected === id || held?.id === id) return "picked";
     return layer && level !== layer ? "faded" : undefined;
   };
   const isActive = ({ id, asset, layer: level }: Placement) => {
-    if (armed || !onObject || id === "ghost") return false;
+    if (armed || !onObject || id.startsWith(" ghost")) return false;
     return layer ? level === layer : isPerson(catalog, asset) || opensFor(catalog, asset);
   };
 
@@ -107,6 +114,10 @@ export default function TownMap({ town, catalog, camera, stage, className = "", 
             <svg ref={svg} {...frame}>
               {hidden[1] ? <path d={outline(0, 0, cols, rows)} vectorEffect="non-scaling-stroke" strokeWidth="2" strokeDasharray="8 6" className="town-bare" /> : <GroundLayer tiles={town.tiles} cols={cols} rows={rows} custom={custom} catalog={catalog} />}
               {grid && <path d={gridLines(cols, rows)} strokeWidth="1.5" className={hidden[1] ? "town-grid town-grid--bare" : "town-grid"} />}
+              {ghosts.slice(1).map((piece) => {
+                const size = footprintOf(catalog, piece, custom);
+                return <path key={piece.id} d={outline(piece.x, piece.y, size.cols, size.rows)} strokeWidth="4" strokeLinejoin="round" className="town-focus" />;
+              })}
               {focus && focusSize && <path d={outline(focus.x, focus.y, focusSize.cols, focusSize.rows)} strokeWidth="4" strokeLinejoin="round" className={focusBlocked ? "town-focus town-focus--blocked" : "town-focus"} />}
             </svg>
           )}
@@ -114,18 +125,23 @@ export default function TownMap({ town, catalog, camera, stage, className = "", 
             <svg {...frame}>
               <g data-scene>
                 {scene.map(({ object, depth }) => <Sprite key={object.id} object={object} catalog={catalog} custom={custom} depth={depth} look={lookOf(object)} active={isActive(object)} onChoose={choose} />)}
-                {walkers.map((walker) => <Sprite key={`walker-${walker.id}`} object={walker} catalog={catalog} walker look={lookOf(walker)} active={isActive(walker)} onChoose={choose} />)}
+                {walkers.map((walker) => <Sprite key={`walker-${walker.id}`} object={walker} catalog={catalog} custom={custom} walker look={lookOf(walker)} active={isActive(walker)} onChoose={choose} />)}
               </g>
               {/* The chosen building is drawn a second time above the shade, so the sorted things stay as they are. */}
-              {lit && (
+              {lit && litSize && (
                 <g className="town-spotlight">
                   <rect x={box.x - 4000} y={box.y - 4000} width={box.width + 8000} height={box.height + 8000} />
+                  <path d={outline(lit.x, lit.y, litSize.cols, litSize.rows)} strokeWidth="4" strokeLinejoin="round" className="town-focus town-focus--plain" />
                   <Sprite object={lit} catalog={catalog} custom={custom} look="picked" active={false} />
                 </g>
               )}
               {visitor && guest && <image key={`${visitor.x},${visitor.y}`} href={visitor.src} x={guest.left - guest.width / 2} y={guest.bottom - guest.height} width={guest.width} height={guest.height} className="town-visitor" />}
             </svg>
           )}
+          {ends.map((end) => {
+            const at = toScreen(end.x, end.y);
+            return <span key={`${end.x},${end.y}`} aria-hidden="true" style={anchorOnMap(town, at.x, at.y)} className="town-join" />;
+          })}
           {labels}
         </div>
       </div>

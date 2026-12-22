@@ -33,8 +33,12 @@ export interface Placement { id: string; asset: string; x: number; y: number; la
 /** The published map. "tiles" names the ground picture of painted tiles only, as "x,y". */
 export interface Layout { cols: number; rows: number; tiles: Record<string, string>; objects: Placement[] }
 
-/** A picture as the drawing code uses it. base pushes it down so it stands on its tiles. */
-export interface Asset { name: string; src: string; width: number; height: number; category: string; layer: number; cols?: number; rows?: number; base?: number; scale?: number }
+/**
+ * A picture as the drawing code uses it. base pushes it down so it stands on its
+ * tiles. joins is for fences and walls, whose pieces join end to end in the
+ * editors (grid/joining.ts); drawing the town does not need it.
+ */
+export interface Asset { name: string; src: string; width: number; height: number; category: string; layer: number; cols?: number; rows?: number; base?: number; scale?: number; joins?: boolean }
 
 export interface AssetDef extends Asset { code: string; cols: number; rows: number; base: number }
 

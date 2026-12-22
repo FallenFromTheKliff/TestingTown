@@ -8,8 +8,14 @@ export const HALF_HEIGHT = 16;
 /** Tile position to map position. Fractions are allowed, for people between two tiles. */
 export const toScreen = (x: number, y: number) => ({ x: (x - y) * HALF_WIDTH, y: (x + y) * HALF_HEIGHT });
 
+/** Map position back to a place in tiles, with its fraction. */
+export const toTilePoint = (x: number, y: number) => ({ x: (x / HALF_WIDTH + y / HALF_HEIGHT) / 2, y: (y / HALF_HEIGHT - x / HALF_WIDTH) / 2 });
+
 /** Map position back to the tile it falls on. */
-export const toTile = (x: number, y: number): [number, number] => [Math.floor((x / HALF_WIDTH + y / HALF_HEIGHT) / 2), Math.floor((y / HALF_HEIGHT - x / HALF_WIDTH) / 2)];
+export const toTile = (x: number, y: number): [number, number] => {
+  const at = toTilePoint(x, y);
+  return [Math.floor(at.x), Math.floor(at.y)];
+};
 
 const corner = (x: number, y: number) => { const at = toScreen(x, y); return `${at.x} ${at.y}`; };
 

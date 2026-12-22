@@ -14,6 +14,8 @@
   position: absolute;
   container-type: size;
 }
+/* For a page that gives the map its own box, such as a preview. */
+.town-map--fill { inset: 0; }
 .town-surface { position: absolute; inset: 0; cursor: grab; touch-action: none; user-select: none; }
 .town-stage, .town-overlay { --zoom: 1; --view-x: 0; --view-y: 0; position: absolute; inset: 0; }
 .town-stage { will-change: transform; }
@@ -36,6 +38,21 @@
 .town-focus { fill: color-mix(in srgb, var(--town-gold) 50%, transparent); stroke: var(--town-gold); }
 .town-focus--blocked { fill: color-mix(in srgb, var(--town-bad) 55%, transparent); stroke: var(--town-bad); }
 
+/* The plus sign on an open end of a fence. A finger can grab it over a wider area (GRAB_DISTANCE in input/usePointer.ts). */
+.town-join {
+  position: absolute;
+  width: 24px;
+  height: 24px;
+  border: 2px solid var(--town-ink);
+  border-radius: 50%;
+  background:
+    linear-gradient(var(--town-ink) 0 0) center / 12px 3px no-repeat,
+    linear-gradient(var(--town-ink) 0 0) center / 3px 12px no-repeat,
+    var(--town-gold);
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+}
+
 .town-sprite { --outline: var(--town-gold); outline: none; pointer-events: none; }
 .town-sprite--active { cursor: pointer; pointer-events: auto; }
 .town-sprite--picked, .town-sprite--blocked, .town-sprite--active:hover, .town-sprite--active:focus-visible {
@@ -44,6 +61,16 @@
 .town-sprite--blocked { --outline: var(--town-bad); opacity: 0.75; }
 .town-sprite--faded { opacity: 0.35; }
 .town-sprite--ghost { opacity: 0.7; }
+/*
+ * The cheap look of Lightweight mode: a page sets data-outlines="off" on <html>.
+ * A gold tile under the thing replaces the outline, which old devices draw four
+ * times. Someone using the keyboard still sees a line around the thing.
+ */
+.town-focus--plain { display: none; }
+[data-outlines="off"] .town-focus--plain { display: inline; }
+[data-outlines="off"] .town-sprite { filter: none; }
+[data-outlines="off"] .town-sprite--active:focus-visible { outline: 4px solid var(--outline); }
+
 /* Cuts the empty corners off a building picture, so a click there reaches what is behind it. */
 .town-building { clip-path: polygon(50% 0, 96% 28%, 96% 82%, 50% 100%, 4% 82%, 4% 28%); }
 

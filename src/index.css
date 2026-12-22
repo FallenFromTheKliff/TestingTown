@@ -1,6 +1,7 @@
 @import "tailwindcss";
 
 @custom-variant minimal (&:where([data-theme="minimalist"], [data-theme="minimalist"] *));
+@custom-variant animated (&:where([data-animated="true"] *));
 
 @font-face {
   font-family: "Helvetica Neue";
@@ -214,4 +215,7 @@
 }
 [data-theme="minimalist"] .town-spotlight rect {
   fill: rgb(0 0 0 / 0.15);
+}
+[data-animated="false"] .town-visitor {
+  animation: none;
 }

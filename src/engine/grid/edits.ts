@@ -1,5 +1,6 @@
 import { MAX_SIZE, MIN_SIZE, type Placement, type Town } from "../contract/bundle.ts";
 import { assetOf, footprintOf, type Catalog } from "./catalog.ts";
+import { occupiedTiles } from "./occupied.ts";
 
 /**
  * The rules for changing a town. Each edit returns the changed town, or a
@@ -10,17 +11,20 @@ import { assetOf, footprintOf, type Catalog } from "./catalog.ts";
  * admin saves. Both are tested with the same example layouts.
  */
 
-/** Why a thing cannot stand where it is, or "" when it can. */
-export const blockedBy = (town: Town, catalog: Catalog, placement: Placement) => {
-  const { id, x, y, layer } = placement;
+/**
+ * Why a thing cannot stand where it is, or "" when it can. "own" is the id it has
+ * on the map now, so it never blocks itself, also while its id is being changed.
+ */
+export const blockedBy = (town: Town, catalog: Catalog, placement: Placement, own = placement.id) => {
+  const { x, y, layer } = placement;
   const { cols, rows } = footprintOf(catalog, placement, town.custom);
   if (x < 0 || y < 0 || x + cols > town.cols || y + rows > town.rows) return "That goes past the edge of the map";
-  const other = town.objects.find((object) => {
-    if (object.id === id || object.layer !== layer) return false;
-    const size = footprintOf(catalog, object, town.custom);
-    return x < object.x + size.cols && object.x < x + cols && y < object.y + size.rows && object.y < y + rows;
-  });
-  return other ? `${assetOf(catalog, other.asset, town.custom).name} is already there on Layer ${layer}` : "";
+  const taken = occupiedTiles(town, catalog);
+  for (let row = y; row < y + rows; row++) for (let column = x; column < x + cols; column++) {
+    const other = taken.get(`${layer}:${column},${row}`)?.find((object) => object.id !== own);
+    if (other) return `${assetOf(catalog, other.asset, town.custom).name} is already there on Layer ${layer}`;
+  }
+  return "";
 };
 
 /** Put a new thing on the map, only where it fits. */
@@ -29,14 +33,24 @@ export const placeObject = (town: Town, catalog: Catalog, object: Placement): To
   return blockedBy(town, catalog, object) || { ...town, objects: [...town.objects, object] };
 };
 
+/** Put several new things on the map as one edit. When one does not fit, none is placed. */
+export const placeObjects = (town: Town, catalog: Catalog, objects: Placement[]): Town | string => {
+  let next = town;
+  for (const object of objects) {
+    const placed = placeObject(next, catalog, object);
+    if (typeof placed === "string") return placed;
+    next = placed;
+  }
+  return next;
+};
+
 /** Change one placed thing: its tile, nudge, layer, picture, side or id. */
 export const changeObject = (town: Town, catalog: Catalog, id: string, patch: Partial<Placement>): Town | string => {
   const current = town.objects.find((object) => object.id === id);
   if (!current) return "That item is no longer on the map";
   const next = { ...current, ...patch };
-  const rest = { ...town, objects: town.objects.filter((object) => object.id !== id) };
-  if (rest.objects.some((object) => object.id === next.id)) return `Something on the map already uses the id ${next.id}`;
-  return blockedBy(rest, catalog, next) || { ...town, objects: town.objects.map((object) => object.id === id ? next : object) };
+  if (town.objects.some((object) => object !== current && object.id === next.id)) return `Something on the map already uses the id ${next.id}`;
+  return blockedBy(town, catalog, next, id) || { ...town, objects: town.objects.map((object) => object.id === id ? next : object) };
 };
 
 export const deleteObject = (town: Town, id: string): Town => ({ ...town, objects: town.objects.filter((object) => object.id !== id) });

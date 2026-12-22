@@ -1,6 +1,6 @@
 import type { Asset, Placement, Town } from "../contract/bundle.ts";
 import type { Catalog } from "../grid/catalog.ts";
-import { blockedBy, changeObject, deleteObject, paintTile, paintTiles, placeObject, resizeTown } from "../grid/edits.ts";
+import { blockedBy, changeObject, deleteObject, paintTile, paintTiles, placeObject, placeObjects, resizeTown } from "../grid/edits.ts";
 
 /**
  * Every edit an editor can make, written as plain data. Both editors send these
@@ -14,6 +14,7 @@ import { blockedBy, changeObject, deleteObject, paintTile, paintTiles, placeObje
  */
 export type Command =
   | { type: "place"; object: Placement }
+  | { type: "placeMany"; objects: Placement[] }
   | { type: "move"; id: string; to: Partial<Pick<Placement, "x" | "y" | "dx" | "dy" | "flip">> }
   | { type: "delete"; id: string }
   | { type: "setLayer"; id: string; layer: number }
@@ -30,6 +31,7 @@ export type Command =
 export const applyCommand = (town: Town, catalog: Catalog, command: Command): Town | string => {
   switch (command.type) {
     case "place": return placeObject(town, catalog, command.object);
+    case "placeMany": return placeObjects(town, catalog, command.objects);
     case "move": return changeObject(town, catalog, command.id, command.to);
     case "delete": return deleteObject(town, command.id);
     case "setLayer": return changeObject(town, catalog, command.id, { layer: command.layer });

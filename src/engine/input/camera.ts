@@ -9,6 +9,9 @@ export const homeView: View = { x: 0, y: 0, zoom: 1 };
 export const MIN_ZOOM = 0.5;
 export const MAX_ZOOM = 2.5;
 
+/** How long after a wheel turn or a jump the map still counts as moving, in milliseconds. */
+const SETTLE = 150;
+
 /** The view after zooming by delta, keeping the middle of the screen in place. */
 export const zoomView = (view: View, delta: number): View => {
   const zoom = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, view.zoom + delta));
@@ -38,6 +41,8 @@ export const createCamera = () => {
   let view = homeView;
   let stage: HTMLElement | null = null;
   let overlay: HTMLElement | null = null;
+  let gripped = false;
+  let movedAt = -Infinity;
   const listeners = new Set<() => void>();
 
   const draw = () => {
@@ -56,9 +61,14 @@ export const createCamera = () => {
     get: () => view,
     set: (next: View | ((current: View) => View)) => {
       view = typeof next === "function" ? next(view) : next;
+      movedAt = performance.now();
       draw();
       listeners.forEach((listener) => listener());
     },
+    /** Set while a finger or the mouse is moving the map, even when it pauses for a moment. */
+    grip: (on: boolean) => { gripped = on; },
+    /** True while the map moves. The townspeople stand still then, so the map gets all the drawing time. */
+    isMoving: () => gripped || performance.now() - movedAt < SETTLE,
     attach: (nextStage: HTMLElement | null, nextOverlay: HTMLElement | null) => {
       stage = nextStage;
       overlay = nextOverlay;

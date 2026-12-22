@@ -93,7 +93,7 @@ const ASSETS: Record<string, Asset> = Object.fromEntries([
 
 const defs = Object.entries(ASSETS).map(([code, asset]): AssetDef => ({ cols: asset.width / 64, rows: asset.height / 64, base: 0, ...asset, code }));
 const buildings = Object.entries(BUILDINGS).filter(([, { roles }]) => !roles || roles.includes(demoUser.role)).map(([code, { name, tag, does, heading, crumbs }]): BuildingDef => ({ code, name, asset: code, route_path: null, external_url: null, tag, description: does, sign_heading: heading, crumbs }));
-const npcs = Object.entries(VILLAGERS).map(([code, { name, role, image, friends }]): NpcDef => ({ code, name, role_label: role, asset: image, behavior: "WANDER", walk_speed: 0.8, rest_seconds: 3, friends, interactions: [] }));
+const npcs = Object.entries(VILLAGERS).map(([code, { name, role, image, friends }]): NpcDef => ({ code, name, role_label: role, asset: image, behavior: "WANDER", walk_speed: 2.5, rest_seconds: 3, friends, interactions: [] }));
 
 export const catalog = openCatalog({ assets: defs, buildings, npcs });
 export const BUILDER_ASSETS = [...paletteOf(catalog), ...people.map(([id]) => id)];
