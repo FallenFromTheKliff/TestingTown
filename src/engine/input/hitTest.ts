@@ -1,17 +1,13 @@
-import { toTile } from "../renderer/projection.ts";
+import { HALF_HEIGHT, HALF_WIDTH } from "../renderer/projection";
 
-/**
- * What is under the pointer. The browser already knows which drawn thing is
- * front-most at that point, and every sprite carries its id, so the engine asks
- * the browser instead of repeating the drawing order here. Things that cannot be
- * chosen are switched off for the pointer in town.css.
- */
-export const objectAt = (target: EventTarget | null) => target instanceof Element ? target.closest("[data-id]")?.getAttribute("data-id") ?? undefined : undefined;
+export const objectAt = (target: EventTarget) => target instanceof Element ? target.closest("[data-id]")?.getAttribute("data-id") ?? undefined : undefined;
 
-/** A point on the screen as a point on the map. */
-export const mapPointAt = (svg: SVGSVGElement, x: number, y: number) => new DOMPoint(x, y).matrixTransform(svg.getScreenCTM()!.inverse());
+export const unitOf = (svg: SVGSVGElement) => svg.getBoundingClientRect().width / svg.viewBox.baseVal.width;
 
-export const tileAt = (svg: SVGSVGElement, x: number, y: number) => {
-  const point = mapPointAt(svg, x, y);
-  return toTile(point.x, point.y);
+export const tileAt = (svg: SVGSVGElement, clientX: number, clientY: number) => {
+  const { left, top } = svg.getBoundingClientRect();
+  const unit = unitOf(svg);
+  const x = ((clientX - left) / unit + svg.viewBox.baseVal.x) / HALF_WIDTH;
+  const y = ((clientY - top) / unit + svg.viewBox.baseVal.y) / HALF_HEIGHT;
+  return [Math.floor((x + y) / 2), Math.floor((y - x) / 2)];
 };

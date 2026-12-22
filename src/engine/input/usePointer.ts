@@ -1,36 +1,29 @@
-import { useEffect, useRef, useState, type PointerEvent, type RefObject } from "react";
+import { useEffect, useRef, useState, type PointerEvent, type RefObject, type WheelEvent } from "react";
 
-import type { Placement, Town } from "../contract/bundle.ts";
-import type { Catalog } from "../grid/catalog.ts";
-import { blockedBy } from "../grid/edits.ts";
-import { mapBox } from "../renderer/projection.ts";
-import { keepOnMap, zoomView, type Camera, type View } from "./camera.ts";
-import { mapPointAt, objectAt, tileAt } from "./hitTest.ts";
+import type { Placement, Town } from "../contract/bundle";
+import type { Catalog } from "../grid/catalog";
+import { blockedBy } from "../grid/edits";
+import { homeView, keepOnMap, zoomView, type Camera, type View } from "./camera";
+import { objectAt, tileAt, unitOf } from "./hitTest";
 
-/** A press becomes a drag after moving this many pixels, so a shaky tap is still a tap. */
 const DRAG_DISTANCE = 5;
+
+interface Drag { px: number; py: number; view: View; unit: number; tile: number[]; target?: string; panning: boolean; moved: boolean };
 
 interface PointerOptions {
   svg: RefObject<SVGSVGElement | null>;
   town: Town;
   catalog: Catalog;
   camera?: Camera;
-  /** The picture about to be placed. While set, the tile under the pointer is tracked. */
   ghost?: Omit<Placement, "id" | "x" | "y"> | null;
   onObject?: (id: string) => void;
   onTile?: (x: number, y: number) => void;
-  /** When given, things can be dragged. A whole drag reports once, when it ends. */
   onMove?: (id: string, x: number, y: number) => void;
-  /** Why the thing being placed or dragged cannot go there, or "". */
   onBlocked?: (message: string) => void;
 }
 
-/**
- * Turns mouse, touch and wheel input into: pan, zoom, pinch, click, and drag a
- * thing. Holding Space or the middle button always pans, even on top of a thing.
- */
 export default function usePointer({ svg, town, catalog, camera, ghost, onObject, onTile, onMove, onBlocked }: PointerOptions) {
-  const drag = useRef<{ px: number; py: number; view: View; tile: number[]; target?: string; panning: boolean; moved: boolean } | null>(null);
+  const drag = useRef<Drag | null>(null);
   const touches = useRef(new Map<number, { x: number; y: number }>());
   const space = useRef(false);
   const [hover, setHover] = useState<number[] | null>(null);
@@ -47,12 +40,10 @@ export default function usePointer({ svg, town, catalog, camera, ghost, onObject
   }, []);
 
   const pan = (next: (view: View) => View) => camera?.set((view) => keepOnMap(next(view), town));
-  /** The middle of two fingers, measured from the middle of the map, and the gap between them. */
-  const fingers = (view: View) => {
+  const fingers = (surface: Element, unit: number) => {
     const [a, b] = [...touches.current.values()];
-    const { cx, cy } = mapBox(town);
-    const middle = mapPointAt(svg.current!, (a.x + b.x) / 2, (a.y + b.y) / 2);
-    return { x: (middle.x - cx) * view.zoom + view.x, y: (middle.y - cy) * view.zoom + view.y, gap: Math.hypot(a.x - b.x, a.y - b.y) };
+    const { left, top, width, height } = surface.getBoundingClientRect();
+    return { x: ((a.x + b.x) / 2 - left - width / 2) / unit, y: ((a.y + b.y) / 2 - top - height / 2) / unit, gap: Math.hypot(a.x - b.x, a.y - b.y) };
   };
   const release = (id: number) => {
     touches.current.delete(id);
@@ -64,10 +55,12 @@ export default function usePointer({ svg, town, catalog, camera, ghost, onObject
   const onPointerDown = (e: PointerEvent) => {
     if (e.button === 2 || !svg.current) return;
     touches.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    const view = camera?.get() ?? homeView;
     drag.current = touches.current.size === 1 ? {
       px: e.clientX,
       py: e.clientY,
-      view: camera?.get() ?? { x: 0, y: 0, zoom: 1 },
+      view,
+      unit: unitOf(svg.current) / view.zoom,
       tile: tileAt(svg.current, e.clientX, e.clientY),
       target: objectAt(e.target),
       panning: e.button === 1 || space.current,
@@ -75,23 +68,24 @@ export default function usePointer({ svg, town, catalog, camera, ghost, onObject
     } : null;
   };
 
-  const onPointerMove = (e: PointerEvent<HTMLDivElement>) => {
+  const onPointerMove = (e: PointerEvent) => {
     if (!svg.current) return;
     if (ghost) {
-      const tile = tileAt(svg.current, e.clientX, e.clientY);
-      if (hover?.[0] !== tile[0] || hover[1] !== tile[1]) setHover(tile);
-      onBlocked?.(blockedBy(town, catalog, { ...ghost, id: "", x: tile[0], y: tile[1] }));
+      const [x, y] = tileAt(svg.current, e.clientX, e.clientY);
+      if (hover?.[0] !== x || hover[1] !== y) {
+        setHover([x, y]);
+        onBlocked?.(blockedBy(town, catalog, { ...ghost, id: "", x, y }));
+      }
     }
-    if (touches.current.size === 2 && touches.current.has(e.pointerId)) {
-      if (!camera) return;
-      const view = camera.get();
-      const before = fingers(view);
+    if (camera && touches.current.size === 2 && touches.current.has(e.pointerId)) {
+      const unit = unitOf(svg.current) / camera.get().zoom;
+      const before = fingers(e.currentTarget, unit);
       touches.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
-      const after = fingers(view);
-      if (before.gap) pan((current) => {
-        const { zoom } = zoomView(current, current.zoom * (after.gap / before.gap - 1));
-        const ratio = zoom / current.zoom;
-        return { x: after.x - (before.x - current.x) * ratio, y: after.y - (before.y - current.y) * ratio, zoom };
+      const after = fingers(e.currentTarget, unit);
+      if (before.gap) pan((view) => {
+        const { zoom } = zoomView(view, view.zoom * (after.gap / before.gap - 1));
+        const ratio = zoom / view.zoom;
+        return { x: after.x - (before.x - view.x) * ratio, y: after.y - (before.y - view.y) * ratio, zoom };
       });
       return;
     }
@@ -100,18 +94,15 @@ export default function usePointer({ svg, town, catalog, camera, ghost, onObject
     const dx = e.clientX - start.px;
     const dy = e.clientY - start.py;
     if (!start.moved && Math.hypot(dx, dy) < DRAG_DISTANCE) return;
+    if (!start.moved) e.currentTarget.setPointerCapture(e.pointerId);
     start.moved = true;
-    e.currentTarget.setPointerCapture(e.pointerId);
     const object = onMove && !start.panning ? town.objects.find(({ id }) => id === start.target) : undefined;
-    if (object) {
-      const tile = tileAt(svg.current, e.clientX, e.clientY);
-      const next = { ...object, x: object.x + tile[0] - start.tile[0], y: object.y + tile[1] - start.tile[1] };
-      if (held?.x !== next.x || held.y !== next.y) setHeld(next);
-      onBlocked?.(blockedBy(town, catalog, next));
-    } else if (camera) {
-      const unit = svg.current.getScreenCTM()!.a / camera.get().zoom;
-      pan((view) => ({ ...view, x: start.view.x + dx / unit, y: start.view.y + dy / unit }));
-    }
+    if (!object) return pan((view) => ({ ...view, x: start.view.x + dx / start.unit, y: start.view.y + dy / start.unit }));
+    const [column, row] = tileAt(svg.current, e.clientX, e.clientY);
+    const next = { ...object, x: object.x + column - start.tile[0], y: object.y + row - start.tile[1] };
+    if (held?.x === next.x && held.y === next.y) return;
+    setHeld(next);
+    onBlocked?.(blockedBy(town, catalog, next));
   };
 
   const onPointerUp = (e: PointerEvent) => {
@@ -133,7 +124,7 @@ export default function usePointer({ svg, town, catalog, camera, ghost, onObject
       onPointerUp,
       onPointerCancel: (e: PointerEvent) => release(e.pointerId),
       onPointerLeave: (e: PointerEvent) => { release(e.pointerId); setHover(null); },
-      onWheel: (e: { deltaY: number }) => camera?.set((view) => zoomView(view, e.deltaY < 0 ? 0.1 : -0.1))
+      onWheel: (e: WheelEvent) => { if (e.deltaY) camera?.set((view) => zoomView(view, e.deltaY < 0 ? 0.1 : -0.1)); }
     }
   };
 }
