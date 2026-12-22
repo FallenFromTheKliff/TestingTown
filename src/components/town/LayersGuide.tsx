@@ -1,12 +1,12 @@
 import { TbX } from "react-icons/tb";
 
-import { catalog } from "../../data/townData";
-import TownMap from "../../engine/renderer/TownMap";
 import { townStyles } from "../../utils/styles";
 
 import LayerIcon from "./LayerIcon";
+import ThemedMap from "./ThemedMap";
 
-import type { Theme, Town } from "../../engine/contract/bundle";
+import type { Theme } from "../../data/townData";
+import type { Town } from "../../engine/contract/bundle.ts";
 
 const layers: { level: number; name: string; text: string; offset: string; hidden: Record<number, boolean> }[] = [
   { level: 3, name: "Top", text: "Decoration like trees, benches, flower beds and lamps.", offset: "top-0", hidden: { 1: true, 2: true } },
@@ -32,7 +32,7 @@ export default function LayersGuide({ town, theme, onClose }: LayersGuideProps) 
       <h2 className="font-helvetica text-2xl font-bold">How layers work</h2>
       <div className="mt-3.5 flex items-center gap-7 max-md:flex-col">
         <div aria-hidden="true" className="pointer-events-none relative h-96 w-75 shrink-0">
-          {layers.toReversed().map(({ level, offset, hidden }) => <TownMap key={level} town={town} catalog={catalog} theme={theme} hidden={hidden} className={`inset-x-0 h-40 [--map-width:100cqw] ${offset}`} />)}
+          {layers.toReversed().map(({ level, offset, hidden }) => <ThemedMap key={level} town={town} theme={theme} hidden={hidden} className={`inset-x-0 h-40 [--map-width:100cqw] ${offset}`} />)}
         </div>
         <ul className="flex flex-col gap-4">
           {layers.map(({ level, name, text }) => (

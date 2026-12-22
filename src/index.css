@@ -1,7 +1,6 @@
 @import "tailwindcss";
 
 @custom-variant minimal (&:where([data-theme="minimalist"], [data-theme="minimalist"] *));
-@custom-variant animated (&:where([data-animated="true"] *));
 
 @font-face {
   font-family: "Helvetica Neue";
@@ -42,13 +41,9 @@
   --color-flat-lawn-dark: #86BD5F;
   --color-flat-soil: #C49A70;
   --animate-float: float 8s ease-in-out infinite alternate;
-  --animate-arrive: arrive 0.35s cubic-bezier(0.34, 1.56, 0.64, 1);
   @keyframes float {
     from { transform: translateX(-1rem); }
     to { transform: translateX(1rem); }
-  }
-  @keyframes arrive {
-    from { opacity: 0; transform: translateY(-14px); }
   }
 }
 
@@ -203,4 +198,20 @@
     scrollbar-width: thin;
     scrollbar-color: var(--color-diwa-light-gray) var(--color-diwa-light-blue);
   }
+}
+
+.town-map--themed .town-bare {
+  display: none;
+}
+.town-map--themed .town-grid--bare {
+  stroke: color-mix(in srgb, var(--town-ink) 45%, transparent);
+}
+[data-theme="minimalist"] .town-map {
+  --town-gold: var(--color-diwa-cyan);
+}
+[data-theme="minimalist"] .town-focus:not(.town-focus--blocked) {
+  fill: color-mix(in srgb, var(--town-gold) 30%, transparent);
+}
+[data-theme="minimalist"] .town-spotlight rect {
+  fill: rgb(0 0 0 / 0.15);
 }

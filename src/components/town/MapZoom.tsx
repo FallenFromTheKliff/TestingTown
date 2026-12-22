@@ -1,7 +1,7 @@
 import { TbFocusCentered, TbMinus, TbPlus } from "react-icons/tb";
 
-import { homeView, zoomView, type Camera } from "../../engine/input/camera";
-import { useZoom } from "../../engine/input/useCamera";
+import { homeView, zoomView, type Camera } from "../../engine/input/camera.ts";
+import { useZoom } from "../../engine/input/useCamera.ts";
 
 const button = "grid size-11.5 cursor-pointer place-items-center hover:bg-diwa-cyan/10 focus-visible:bg-diwa-gold focus-visible:outline-none minimal:focus-visible:bg-diwa-cyan/20";
 

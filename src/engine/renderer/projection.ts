@@ -1,38 +1,38 @@
-import type { CSSProperties } from "react";
+import type { Placement, Town } from "../contract/bundle.ts";
+import { footprintOf, type Catalog } from "../grid/catalog.ts";
 
-import type { Placement, Town } from "../contract/bundle";
-import { footprintOf, type Catalog } from "../grid/catalog";
-
+/** Half the width and half the height of one tile on screen, in map pixels. */
 export const HALF_WIDTH = 32;
 export const HALF_HEIGHT = 16;
 
-type Size = Pick<Town, "cols" | "rows">;
+/** Tile position to map position. Fractions are allowed, for people between two tiles. */
+export const toScreen = (x: number, y: number) => ({ x: (x - y) * HALF_WIDTH, y: (x + y) * HALF_HEIGHT });
 
-const corner = (x: number, y: number) => `${(x - y) * HALF_WIDTH} ${(x + y) * HALF_HEIGHT}`;
+/** Map position back to the tile it falls on. */
+export const toTile = (x: number, y: number): [number, number] => [Math.floor((x / HALF_WIDTH + y / HALF_HEIGHT) / 2), Math.floor((y / HALF_HEIGHT - x / HALF_WIDTH) / 2)];
+
+const corner = (x: number, y: number) => { const at = toScreen(x, y); return `${at.x} ${at.y}`; };
+
 export const outline = (x: number, y: number, cols: number, rows: number) => `M${corner(x, y)}L${corner(x + cols, y)}L${corner(x + cols, y + rows)}L${corner(x, y + rows)}Z`;
+
 export const gridLines = (cols: number, rows: number) => [
   ...Array.from({ length: cols + 1 }, (_, i) => `M${corner(i, 0)}L${corner(i, rows)}`),
   ...Array.from({ length: rows + 1 }, (_, i) => `M${corner(0, i)}L${corner(cols, i)}`)
 ].join("");
 
-export const spriteBox = (catalog: Catalog, object: Pick<Placement, "asset" | "flip" | "x" | "y" | "dx" | "dy">, custom?: Town["custom"]) => {
-  const { x, y, dx = 0, dy = 0 } = object;
-  const { name, src, cols, rows, width, height, base } = footprintOf(catalog, object, custom);
-  return { name, src, width, height, left: (x - y) * HALF_WIDTH + (cols - rows) * HALF_HEIGHT + dx, bottom: (x + y) * HALF_HEIGHT + (cols + rows) * HALF_HEIGHT / 2 + base + dy };
+type Size = { cols: number; rows: number; width: number; height: number; base: number };
+
+/** Where a picture of this size is drawn when it stands on a tile. "left" is its middle. */
+export const boxAt = ({ x, y, dx = 0, dy = 0 }: Pick<Placement, "x" | "y" | "dx" | "dy">, { cols, rows, width, height, base }: Size) => {
+  const at = toScreen(x, y);
+  return { left: at.x + (cols - rows) * HALF_HEIGHT + dx, bottom: at.y + (cols + rows) * HALF_HEIGHT / 2 + base + dy, width, height };
 };
 
-export const mapBox = ({ cols, rows }: Size) => {
+export const spriteBox = (catalog: Catalog, object: Placement, custom?: Town["custom"]) => boxAt(object, footprintOf(catalog, object, custom));
+
+/** The frame that holds the whole map, with room for its wavy edge. cx and cy are its middle. */
+export const mapBox = ({ cols, rows }: Pick<Town, "cols" | "rows">) => {
   const width = (cols + rows) * HALF_WIDTH + 116;
   const height = (cols + rows) * HALF_HEIGHT + 122;
   return { x: -rows * HALF_WIDTH - 58, y: -64, width, height, cx: width / 2 - rows * HALF_WIDTH - 58, cy: height / 2 - 64 };
 };
-
-export const anchorOnMap = (town: Size, x: number, y: number): CSSProperties => {
-  const { cx, cy } = mapBox(town);
-  return { left: `calc(50% + ${x - cx} * var(--zoom) * var(--unit))`, top: `calc(50% + ${y - cy} * var(--zoom) * var(--unit))` };
-};
-
-export const byDepth = (catalog: Catalog, objects: Placement[], custom?: Town["custom"]) => objects.map((object) => {
-  const { cols, rows } = footprintOf(catalog, object, custom);
-  return { object, depth: object.x + object.y + (cols + rows) / 2 + object.layer / 10 };
-}).toSorted((a, b) => a.depth - b.depth);

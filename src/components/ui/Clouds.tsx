@@ -7,7 +7,7 @@ interface CloudsProps {
 
 export default function Clouds({ positions }: CloudsProps) {
   return positions.map((position, index) => (
-    <svg key={position} aria-hidden="true" viewBox="0 0 190 80" style={{ animationDelay: `${index * -1.7}s` }} className={`absolute z-2 animated:animate-float ${position}`}>
+    <svg key={position} aria-hidden="true" viewBox="0 0 190 80" style={{ animationDelay: `${index * -1.7}s` }} className={`absolute z-2 motion-safe:animate-float ${position}`}>
       <path d={shape} className="fill-diwa-light-gray minimal:hidden" />
       <path d={shape} transform="translate(5 0) scale(0.95 0.88)" className="fill-white minimal:hidden" />
       <path d={flat} className="hidden fill-white/95 minimal:block" />

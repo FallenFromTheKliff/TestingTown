@@ -29,7 +29,7 @@ export default function ConfirmModal({ open, message, description, confirmText =
         e.preventDefault();
         onCancel();
       }}
-      className={`${townStyles.dialog} max-w-md overflow-visible animated:transition animated:duration-200 animated:starting:scale-90 animated:starting:opacity-0`}
+      className={`${townStyles.dialog} max-w-md overflow-visible transition duration-200 starting:scale-90 starting:opacity-0`}
     >
       <span aria-hidden="true" className="absolute -top-3 left-1/2 h-6 w-20 -translate-x-1/2 rotate-3 bg-diwa-cyan/85 minimal:hidden" />
       <h2 className="font-helvetica text-2xl font-bold">{message}</h2>

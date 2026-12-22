@@ -1,26 +1,27 @@
-import { useId } from "react";
+import { memo, useId } from "react";
 
-import type { Theme, Town } from "../contract/bundle";
-import type { Catalog } from "../grid/catalog";
-import { groundOf, rimOf, tileOf } from "./groundArt";
+import { groundOf, rimOf, tileOf, type Theme } from "../../data/townData";
+import { mapBox } from "../../engine/renderer/projection.ts";
+
+import type { Town } from "../../engine/contract/bundle.ts";
 
 interface TownGroundProps {
   tiles: Town["tiles"];
   cols: number;
   rows: number;
   custom?: Town["custom"];
-  catalog: Catalog;
   theme: Theme;
 }
 
-export default function TownGround({ tiles, cols, rows, custom, catalog, theme }: TownGroundProps) {
+export default memo(function TownGround({ tiles, cols, rows, custom, theme }: TownGroundProps) {
   const groundId = useId();
   const flat = theme === "minimalist";
-  const ground = groundOf({ tiles, cols, rows, custom }, catalog, theme);
+  const box = mapBox({ cols, rows });
+  const ground = groundOf({ version: 0, tiles, cols, rows, custom, objects: [] }, theme);
   const rim = rimOf(cols, rows, flat);
 
   return (
-    <>
+    <svg viewBox={`${box.x} ${box.y} ${box.width} ${box.height}`} className="town-svg">
       {flat ? (
         <>
           <path d={rim.soil} className="fill-flat-soil" />
@@ -44,8 +45,8 @@ export default function TownGround({ tiles, cols, rows, custom, catalog, theme }
           </g>
         ))}
         {flat ? <path d={ground.edges} vectorEffect="non-scaling-stroke" strokeWidth="1.25" strokeLinecap="square" className="fill-none stroke-town-ink/35" /> : <path d={ground.edges} strokeWidth="5.5" strokeLinecap="square" className="fill-none stroke-town-ink" />}
-        {ground.crossings.map(([x, y]) => <image key={`${x},${y}`} href={tileOf(catalog, "intersection", theme)} x={x * 64} y={y * 64} width="128" height="128" />)}
+        {ground.crossings.map(([x, y]) => <image key={`${x},${y}`} href={tileOf("intersection", theme)} x={x * 64} y={y * 64} width="128" height="128" />)}
       </g>
-    </>
+    </svg>
   )
-}
+});
