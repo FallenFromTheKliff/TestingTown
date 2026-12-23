@@ -4,7 +4,7 @@ import * as m from "motion/react-m";
 import { TbPlus } from "react-icons/tb";
 
 import type { Placement, Theme, Town } from "../contract/bundle";
-import { footprintOf, isBuilding, isVillager, type Catalog } from "../grid/catalog";
+import { isBuilding, isVillager, spotOf, type Catalog } from "../grid/catalog";
 import { blockedBy } from "../grid/edits";
 import type { Piece } from "../grid/joining";
 import type { Camera } from "../input/camera";
@@ -45,14 +45,54 @@ interface TownMapProps {
   children?: ReactNode;
 }
 
-export default function TownMap({ town, catalog, theme, camera, frame, className = "", layer = 0, hidden = none, armed = false, selected, spotlight = false, ghost, snap, visitor, showGrid = false, groundIn, objectsIn, onObject, onTile, onJoin, onMove, onBlocked, onCancel, labels, children }: TownMapProps) {
+export default function TownMap({
+  town,
+  catalog,
+  theme,
+  camera,
+  frame,
+  className = "",
+  layer = 0,
+  hidden = none,
+  armed = false,
+  selected,
+  spotlight = false,
+  ghost,
+  snap,
+  visitor,
+  showGrid = false,
+  groundIn,
+  objectsIn,
+  onObject,
+  onTile,
+  onJoin,
+  onMove,
+  onBlocked,
+  onCancel,
+  labels,
+  children
+}: TownMapProps) {
   const svg = useRef<SVGSVGElement>(null);
   const map = useRef<HTMLDivElement>(null);
   const tags = useRef<HTMLDivElement>(null);
   const popups = useRef<HTMLDivElement>(null);
   const { tiles, cols, rows, custom, objects } = town;
   const box = mapBox({ cols, rows });
-  const { held, ends, previews, handlers } = usePointer({ svg, town, catalog, camera, ghost, snap, onObject, onTile, onJoin, onMove, onBlocked });
+  const { held, joints, previews, handlers } = usePointer({
+    svg,
+    town,
+    catalog,
+    camera,
+    ghost,
+    snap,
+    selected,
+    onObject,
+    onTile,
+    onJoin,
+    onMove,
+    onBlocked,
+    onCancel
+  });
 
   useEffect(() => {
     camera?.attach(map.current, tags.current, popups.current);
@@ -60,13 +100,14 @@ export default function TownMap({ town, catalog, theme, camera, frame, className
   }, [camera]);
 
   const ghosts = previews.map((piece, index) => ({ ...piece, id: ` ghost ${index}` }));
-  const shown = objects.filter((object) => !hidden[object.layer]).map((object) => held?.id === object.id ? held : object);
+  const shown = objects.filter((object) => !hidden[object.layer]).map((object) => (held?.id === object.id ? held : object));
   const scene = byDepth(catalog, [...shown, ...ghosts.filter((piece) => piece.layer > 1)], custom);
   const focus = held ?? ghosts[0] ?? (layer ? objects.find(({ id }) => id === selected) : undefined);
-  const focusSize = focus && footprintOf(catalog, focus, custom);
+  const focusSpot = focus && spotOf(catalog, focus, custom);
   const focusBlocked = focus && blockedBy(town, catalog, focus);
   const lit = spotlight ? objects.find(({ id }) => id === selected) : undefined;
-  const guest = visitor && spriteBox(catalog, { asset: "visitor", x: visitor.x, y: visitor.y }, { visitor: { ...visitorSize, src: visitor.src } });
+  const guest =
+    visitor && spriteBox(catalog, { asset: "visitor", x: visitor.x, y: visitor.y }, { visitor: { ...visitorSize, src: visitor.src } });
 
   const lookOf = ({ id, layer: level }: Placement) => {
     if (id.startsWith(" ghost")) return "ghost";
@@ -85,44 +126,111 @@ export default function TownMap({ town, catalog, theme, camera, frame, className
   };
 
   return (
-    <div ref={frame} style={{ "--unit": `min(var(--map-width) / ${box.width}, 97cqh / ${box.height})` } as CSSProperties} className={`@container-size absolute [--zoom:1] ${className}`}>
-      <div {...handlers} onContextMenu={(e) => { e.preventDefault(); onCancel?.(); }} className="absolute inset-0 cursor-grab touch-none select-none">
+    <div
+      ref={frame}
+      style={{ "--unit": `min(var(--map-width) / ${box.width}, 97cqh / ${box.height})` } as CSSProperties}
+      className={`@container-size absolute [--zoom:1] ${className}`}
+    >
+      <div {...handlers} className="absolute inset-0 cursor-grab touch-none select-none [-webkit-touch-callout:none]">
         <div ref={map} className="absolute inset-0 will-change-transform">
           <m.div {...groundIn} className="absolute inset-0">
             <svg ref={svg} {...svgProps}>
-              {hidden[1] ? <path d={outline(0, 0, cols, rows)} vectorEffect="non-scaling-stroke" strokeWidth="2" strokeDasharray="8 6" className="fill-current/10 stroke-current/60" /> : <TownGround tiles={tiles} cols={cols} rows={rows} custom={custom} catalog={catalog} theme={theme} />}
-              {showGrid && <path d={gridLines(cols, rows)} strokeWidth="1.5" className={`fill-none ${hidden[1] ? "stroke-current/35" : "stroke-diwa-dark-blue/45"}`} />}
+              {hidden[1] ? (
+                <path
+                  d={outline(0, 0, cols, rows)}
+                  vectorEffect="non-scaling-stroke"
+                  strokeWidth="2"
+                  strokeDasharray="8 6"
+                  className="fill-current/10 stroke-current/60"
+                />
+              ) : (
+                <TownGround tiles={tiles} cols={cols} rows={rows} custom={custom} catalog={catalog} theme={theme} />
+              )}
+              {showGrid && (
+                <path
+                  d={gridLines(cols, rows)}
+                  strokeWidth="1.5"
+                  className={`fill-none ${hidden[1] ? "stroke-current/35" : "stroke-diwa-dark-blue/45"}`}
+                />
+              )}
               {ghosts.slice(1).map((piece) => {
-                const size = footprintOf(catalog, piece, custom);
-                return <path key={piece.id} d={outline(piece.x, piece.y, size.cols, size.rows)} strokeWidth="4" strokeLinejoin="round" className={focusTone} />;
+                const { x, y, cols: wide, rows: deep } = spotOf(catalog, piece, custom);
+                return (
+                  <path key={piece.id} d={outline(x, y, wide, deep)} strokeWidth="4" strokeLinejoin="round" className={focusTone} />
+                )
               })}
-              {focus && focusSize && <path d={outline(focus.x, focus.y, focusSize.cols, focusSize.rows)} strokeWidth="4" strokeLinejoin="round" className={focusBlocked ? "fill-diwa-magenta/55 stroke-diwa-magenta" : focusTone} />}
+              {focusSpot && (
+                <path
+                  d={outline(focusSpot.x, focusSpot.y, focusSpot.cols, focusSpot.rows)}
+                  strokeWidth="4"
+                  strokeLinejoin="round"
+                  className={focusBlocked ? "fill-diwa-magenta/55 stroke-diwa-magenta" : focusTone}
+                />
+              )}
             </svg>
           </m.div>
           <m.div {...objectsIn} className="absolute inset-0">
             <svg {...svgProps}>
               <g>
-                {scene.map(({ object, depth }) => <Sprite key={object.id} object={object} catalog={catalog} custom={custom} depth={depth} look={lookOf(object)} active={isActive(object)} onChoose={layer ? undefined : onObject} />)}
+                {scene.map(({ object, depth }) => (
+                  <Sprite
+                    key={object.id}
+                    object={object}
+                    catalog={catalog}
+                    custom={custom}
+                    depth={depth}
+                    look={lookOf(object)}
+                    active={isActive(object)}
+                    onChoose={layer ? undefined : onObject}
+                  />
+                ))}
               </g>
               {lit && (
                 <>
-                  <rect x={box.x - 4000} y={box.y - 4000} width={box.width + 8000} height={box.height + 8000} className="pointer-events-none fill-black/45 minimal:fill-black/15" />
+                  <rect
+                    x={box.x - 4000}
+                    y={box.y - 4000}
+                    width={box.width + 8000}
+                    height={box.height + 8000}
+                    className="pointer-events-none fill-black/45 minimal:fill-black/15"
+                  />
                   <Sprite object={lit} catalog={catalog} custom={custom} look="picked" />
                 </>
               )}
-              {guest && <image key={`${guest.left},${guest.bottom}`} href={guest.src} x={guest.left - guest.width / 2} y={guest.bottom - guest.height} width={guest.width} height={guest.height} className="pointer-events-none animated:animate-arrive" />}
+              {guest && (
+                <image
+                  key={`${guest.left},${guest.bottom}`}
+                  href={guest.src}
+                  x={guest.left - guest.width / 2}
+                  y={guest.bottom - guest.height}
+                  width={guest.width}
+                  height={guest.height}
+                  className="pointer-events-none animated:animate-arrive"
+                />
+              )}
             </svg>
           </m.div>
         </div>
         <div ref={tags} className="pointer-events-none absolute inset-0 will-change-transform">
-          {ends.map(({ x, y }) => {
+          {joints.map(({ x, y, open }) => {
             const at = toScreen(x, y);
-            return <span key={`${x},${y}`} aria-hidden="true" style={anchorOnMap(town, at.x, at.y)} className="absolute grid size-6 -translate-1/2 place-items-center rounded-full border-2 border-diwa-dark-blue bg-diwa-gold text-diwa-dark-blue minimal:border-white minimal:bg-diwa-blue minimal:text-white"><TbPlus size={14} strokeWidth={4} /></span>;
+            return (
+              <span
+                key={`${x},${y}`}
+                aria-hidden="true"
+                style={anchorOnMap(town, at.x, at.y)}
+                className={`absolute grid -translate-1/2 place-items-center rounded-full border-2 border-diwa-dark-blue bg-diwa-gold text-diwa-dark-blue minimal:border-white minimal:bg-diwa-blue minimal:text-white ${open ? "size-6" : "size-3"}`}
+              >
+                {open && <TbPlus size={14} strokeWidth={4} />}
+              </span>
+            )
           })}
           {labels}
         </div>
       </div>
-      <div ref={popups} className="pointer-events-none absolute inset-0 z-6 max-md:transform-none!">{children}</div>
+      <div ref={popups} className="pointer-events-none absolute inset-0 z-6 max-md:transform-none!">
+        {children}
+      </div>
     </div>
   )
 }

@@ -23,7 +23,11 @@ const fade = (options: TransitionOptions = {}): Variants => ({
   visible: { opacity: 1, transition: pace(options) }
 });
 
-const slide = ({ direction = "left", distance = 100, ...options }: TransitionOptions & { direction?: Direction; distance?: number } = {}): Variants => {
+const slide = ({
+  direction = "left",
+  distance = 100,
+  ...options
+}: TransitionOptions & { direction?: Direction; distance?: number } = {}): Variants => {
   const shift = offset(direction);
   return {
     hidden: { opacity: 0, transform: shift(distance) },

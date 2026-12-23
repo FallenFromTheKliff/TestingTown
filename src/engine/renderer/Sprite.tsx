@@ -9,7 +9,8 @@ const looks = {
   ghost: "opacity-70",
   plain: ""
 };
-const hover = "hover:sprite-outline-diwa-gold focus-visible:sprite-outline-diwa-gold minimal:hover:sprite-outline-diwa-cyan minimal:focus-visible:sprite-outline-diwa-cyan";
+const hover =
+  "hover:sprite-outline-diwa-gold focus-visible:sprite-outline-diwa-gold minimal:hover:sprite-outline-diwa-cyan minimal:focus-visible:sprite-outline-diwa-cyan";
 
 interface SpriteProps {
   object: Placement;
@@ -36,7 +37,15 @@ export default function Sprite({ object, catalog, custom, depth, look = "plain",
       onKeyDown={button ? (e) => e.key === "Enter" && onChoose(id) : undefined}
       className={`outline-none ${looks[look]} ${active ? "cursor-pointer" : "pointer-events-none"} ${active && look === "plain" ? hover : ""}`}
     >
-      <image href={src} x={left - width / 2} y={bottom - height} width={width} height={height} transform={flip ? `translate(${left * 2} 0) scale(-1 1)` : undefined} className={isBuilding(catalog, asset) ? "[clip-path:polygon(50%_0,96%_28%,96%_82%,50%_100%,4%_82%,4%_28%)]" : ""} />
+      <image
+        href={src}
+        x={left - width / 2}
+        y={bottom - height}
+        width={width}
+        height={height}
+        transform={flip ? `translate(${left * 2} 0) scale(-1 1)` : undefined}
+        className={isBuilding(catalog, asset) ? "[clip-path:polygon(50%_0,88%_13%,96%_28%,96%_82%,50%_100%,4%_82%,4%_28%,12%_13%)]" : ""}
+      />
     </g>
   )
 }

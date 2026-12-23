@@ -46,13 +46,19 @@ export default function SpeedDisplay({ camera, town, animated, className }: Spee
       moved = false;
       if (times.length && !camera.isMoving()) {
         const sorted = times.toSorted((a, b) => a - b);
-        if (sorted.length >= FEWEST_FRAMES) setMove(`${Math.round(sorted[sorted.length >> 1])} ms, slowest ${Math.round(sorted.at(-1)!)} ms, ${zoomed ? "zoom" : glided ? "arrows" : "swipe"}`);
+        if (sorted.length >= FEWEST_FRAMES)
+          setMove(
+            `${Math.round(sorted[sorted.length >> 1])} ms, slowest ${Math.round(sorted.at(-1)!)} ms, ${zoomed ? "zoom" : glided ? "arrows" : "swipe"}`
+          );
         times = [];
         zoomed = glided = false;
       }
-      if (took > PAUSE && took < HIDDEN_TAB) setPause(`${Math.round(took)} ms, ${camera.isMoving() ? "moving the map" : time - editedAt.current < AFTER_EDIT ? "after an edit" : "at rest"}`);
+      if (took > PAUSE && took < HIDDEN_TAB)
+        setPause(
+          `${Math.round(took)} ms, ${camera.isMoving() ? "moving the map" : time - editedAt.current < AFTER_EDIT ? "after an edit" : "at rest"}`
+        );
       if (time - since > 1000) {
-        setNow(`${Math.round(count * 1000 / (time - since))} per second`);
+        setNow(`${Math.round((count * 1000) / (time - since))} per second`);
         since = time;
         count = 0;
       }
@@ -80,7 +86,10 @@ export default function SpeedDisplay({ camera, town, animated, className }: Spee
   ];
 
   return (
-    <dl aria-label="Speed Display" className={`brutal pointer-events-none absolute z-26 grid grid-cols-[auto_auto] gap-x-4 gap-y-0.5 rounded-xl bg-white px-4 py-3 text-sm text-diwa-dark-blue max-md:gap-x-3 max-md:px-3 max-md:py-2 max-md:text-xs ${className}`}>
+    <dl
+      aria-label="Speed Display"
+      className={`brutal pointer-events-none absolute z-26 grid grid-cols-[auto_auto] gap-x-4 gap-y-0.5 rounded-xl bg-white px-4 py-3 text-sm text-diwa-dark-blue max-md:gap-x-3 max-md:px-3 max-md:py-2 max-md:text-xs ${className}`}
+    >
       {rows.map(([label, value]) => (
         <div key={label} className="contents">
           <dt className="font-helvetica font-bold">{label}</dt>

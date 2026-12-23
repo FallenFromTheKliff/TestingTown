@@ -6,7 +6,15 @@ import { toScreen } from "../renderer/projection";
 const TILE_SECONDS = 2.5;
 const REST_SECONDS = 3;
 
-interface Walker { object: Placement; node: SVGGElement; from: Spot; spot: Spot; route: Spot[]; time: number; rest: number };
+interface Walker {
+  object: Placement;
+  node: SVGGElement;
+  from: Spot;
+  spot: Spot;
+  route: Spot[];
+  time: number;
+  rest: number;
+}
 
 const keyOf = ({ x, y }: Spot) => `${x},${y}`;
 const depthOf = (node: Element) => Number(node.getAttribute("data-depth"));
@@ -43,7 +51,7 @@ export const createCrowd = (town: Town, catalog: Catalog, frame: HTMLElement) =>
     const { route } = walker;
     walker.time += seconds;
     const part = Math.min(1, walker.time / (route.length * TILE_SECONDS));
-    const at = (1 - Math.cos(Math.PI * part)) / 2 * route.length;
+    const at = ((1 - Math.cos(Math.PI * part)) / 2) * route.length;
     const index = Math.min(Math.floor(at), route.length - 1);
     const from = index ? route[index - 1] : walker.from;
     const to = route[index];
@@ -53,12 +61,15 @@ export const createCrowd = (town: Town, catalog: Catalog, frame: HTMLElement) =>
   };
 
   return {
-    tick: (seconds: number) => walkers.forEach((walker, id) => {
-      if (id === held) return;
-      if (walker.route.length) slide(walker, seconds);
-      else if ((walker.rest -= seconds) <= 0) setOff(walker);
-    }),
-    hold: (id: string | null) => { held = id; },
+    tick: (seconds: number) =>
+      walkers.forEach((walker, id) => {
+        if (id === held) return;
+        if (walker.route.length) slide(walker, seconds);
+        else if ((walker.rest -= seconds) <= 0) setOff(walker);
+      }),
+    hold: (id: string | null) => {
+      held = id;
+    },
     spotOf: (id: string) => walkers.get(id)?.spot
   };
 };

@@ -24,11 +24,15 @@ export default function useCrowd({ town, catalog, camera, frame, animated, walki
     crowd.current = town && animated && frame.current ? createCrowd(town, catalog, frame.current) : null;
   }, [town, catalog, frame, animated]);
 
-  useEffect(() => { crowd.current?.hold(held); }, [held, town, animated]);
+  useEffect(() => {
+    crowd.current?.hold(held);
+  }, [held, town, animated]);
 
   useEffect(() => {
     if (!walking) return;
-    const timer = window.setInterval(() => { if (!camera.isMoving()) crowd.current?.tick(STEP / 1000); }, STEP);
+    const timer = window.setInterval(() => {
+      if (!camera.isMoving()) crowd.current?.tick(STEP / 1000);
+    }, STEP);
     return () => window.clearInterval(timer);
   }, [walking, camera]);
 

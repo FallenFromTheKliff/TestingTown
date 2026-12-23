@@ -1,7 +1,8 @@
 import { TbArticle, TbBook, TbChecklist, TbPuzzle, TbRobot, TbSchool, TbTable, TbTag } from "react-icons/tb";
 
-import { TOWN_VERSION, type Asset, type Placement, type Town } from "../engine/contract/bundle";
+import { TOWN_VERSION, type Asset, type Placement, type Theme, type Town } from "../engine/contract/bundle";
 import type { Catalog } from "../engine/grid/catalog";
+import { settleFences } from "../engine/grid/edits";
 import { groundAt } from "../engine/grid/ground";
 import { spawnVillagers } from "../engine/grid/walking";
 import { tileSrc } from "../engine/renderer/groundArt";
@@ -9,20 +10,20 @@ import { tileSrc } from "../engine/renderer/groundArt";
 import type { IconType } from "react-icons";
 import type { User } from "../types/authTypes";
 
-interface Building { name: string; color: string; icon: IconType; tag: string; does: string; heading: string; crumbs: string[]; visit?: boolean; x: number; y: number; flip?: boolean };
+interface Building { name: string; picture: string; base?: number; icon: IconType; tag: string; does: string; heading: string; crumbs: string[]; visit?: boolean; x: number; y: number; flip?: boolean };
 interface Villager { name: string; role: string; image: string; friends: string[] };
 
 const MAP_SIZE = 37;
 
 export const BUILDINGS: Record<string, Building> = {
-  textbook: { name: "Textbook", color: "red", icon: TbBook, tag: "Additional print materials", does: "Browse the print materials that go with the textbooks: worksheets, handouts and teacher aids. The textbooks themselves are not included.", heading: "FIND IT BY", crumbs: ["School year", "Grade level", "Subject"], x: 5, y: 2 },
-  sem: { name: "SEM", color: "blue", icon: TbArticle, tag: "Magazine archive", does: "Read back issues of the SEM magazine, organized by school year, grade level and subject.", heading: "FIND IT BY", crumbs: ["School year", "Grade level", "Subject"], x: 30, y: 5, flip: true },
-  genyo: { name: "Genyo", color: "purple", icon: TbRobot, tag: "E-learning platform", does: "Genyo is the first learning management system for Philippine Basic Education. It opens on its own website.", heading: "MADE FOR", crumbs: ["Teaching and learning", "Assessment"], visit: true, x: 2, y: 18, flip: true },
-  checkbox: { name: "Checkbox", color: "yellow", icon: TbChecklist, tag: "Online assessment portal", does: "Practice until you master the major subject areas. Checkbox opens on its own website.", heading: "SUBJECTS", crumbs: ["Science", "Math", "English", "Filipino", "Araling Panlipunan"], visit: true, x: 17, y: 5, flip: true },
-  training: { name: "Training Arena", color: "magenta", icon: TbSchool, tag: "Past webinars", does: "Watch recordings of past Diwa webinars whenever you like.", heading: "FIND IT BY", crumbs: ["Webinar"], x: 18, y: 30 },
-  mind: { name: "Diwa Mind Games", color: "green", icon: TbPuzzle, tag: "Brain games", does: "Play brain teasers and logic games made for learners across grade levels.", heading: "WHAT IS INSIDE", crumbs: ["Brain teasers", "Logic games"], x: 31, y: 17 },
-  sales: { name: "Sales Space", color: "red", icon: TbTag, tag: "Sales team only", does: "Presentations of the different Diwa products, for use by the sales team.", heading: "FIND IT BY", crumbs: ["Product"], x: 5, y: 14 },
-  desk: { name: "Teacher's Desk", color: "blue", icon: TbTable, tag: "Files for teachers", does: "Open the folders and files shared with teachers.", heading: "FIND IT BY", crumbs: ["Type", "Folder"], x: 5, y: 30 }
+  textbook: { name: "Textbook", picture: "textbook", base: 42, icon: TbBook, tag: "Additional print materials", does: "Browse the print materials that go with the textbooks: worksheets, handouts and teacher aids. The textbooks themselves are not included.", heading: "FIND IT BY", crumbs: ["School year", "Grade level", "Subject"], x: 5, y: 2 },
+  sem: { name: "SEM", picture: "blue", base: 42, icon: TbArticle, tag: "Magazine archive", does: "Read back issues of the SEM magazine, organized by school year, grade level and subject.", heading: "FIND IT BY", crumbs: ["School year", "Grade level", "Subject"], x: 30, y: 5, flip: true },
+  genyo: { name: "Genyo", picture: "purple", icon: TbRobot, tag: "E-learning platform", does: "Genyo is the first learning management system for Philippine Basic Education. It opens on its own website.", heading: "MADE FOR", crumbs: ["Teaching and learning", "Assessment"], visit: true, x: 2, y: 18, flip: true },
+  checkbox: { name: "Checkbox", picture: "yellow", icon: TbChecklist, tag: "Online assessment portal", does: "Practice until you master the major subject areas. Checkbox opens on its own website.", heading: "SUBJECTS", crumbs: ["Science", "Math", "English", "Filipino", "Araling Panlipunan"], visit: true, x: 17, y: 5, flip: true },
+  training: { name: "Training Arena", picture: "magenta", base: 45, icon: TbSchool, tag: "Past webinars", does: "Watch recordings of past Diwa webinars whenever you like.", heading: "FIND IT BY", crumbs: ["Webinar"], x: 18, y: 30 },
+  mind: { name: "Diwa Mind Games", picture: "green", icon: TbPuzzle, tag: "Brain games", does: "Play brain teasers and logic games made for learners across grade levels.", heading: "WHAT IS INSIDE", crumbs: ["Brain teasers", "Logic games"], x: 31, y: 17 },
+  sales: { name: "Sales Space", picture: "red", icon: TbTag, tag: "Sales team only", does: "Presentations of the different Diwa products, for use by the sales team.", heading: "FIND IT BY", crumbs: ["Product"], x: 5, y: 14 },
+  desk: { name: "Teacher's Desk", picture: "blue", base: 42, icon: TbTable, tag: "Files for teachers", does: "Open the folders and files shared with teachers.", heading: "FIND IT BY", crumbs: ["Type", "Folder"], x: 5, y: 30 }
 };
 
 export const VILLAGERS: Record<string, Villager> = {
@@ -39,14 +40,13 @@ export const VILLAGERS: Record<string, Villager> = {
 };
 
 const avatars = ["boy-swept-hair", "boy-center-part", "boy-short-hair", "girl-pigtails", "boy-center-part-glasses", "girl-long-hair", "girl-pigtails-glasses"];
-export const avatarOf = ({ id }: User) => `/assets/characters/${avatars[id % avatars.length]}.png`;
 
-const props: [string, string, number, number, number, number][] = [
+const props: [string, string, number, number, number, number, number?][] = [
   ["tree", "Tree", 132, 2, 2, 6],
   ["pond", "Pond", 208, 4, 4, 64],
   ["fountain", "Fountain", 180, 3, 3, 34],
   ["bench", "Bench", 68, 1, 1, 20],
-  ["fence", "Fence", 72, 1, 2, 21],
+  ["fence", "Fence", 72, 1, 2, 22, -2],
   ["trash-bin", "Trash bin", 46, 1, 1, 8],
   ["cone-yellow", "Yellow cone", 38, 1, 1, 9],
   ["cone-red", "Red cone", 38, 1, 1, 9],
@@ -79,15 +79,60 @@ const ASSETS: Record<string, Asset> = Object.fromEntries([
   ground("walkway", "Walkway", "tiles"),
   ground("road", "Road", "roads"),
   ground("intersection", "Intersection", "roads", 128, "road-crosswalk-tile"),
-  ...Object.entries(BUILDINGS).map(([id, { name, color }]) => [id, { name, src: `/assets/buildings/${color}.png`, width: 215, height: 215, cols: 3, rows: 3, base: 48, category: "buildings", layer: 2 }]),
-  ["flower-bed", { name: "Flower bed", src: "/assets/decoration/flower-bed.svg", width: 48, height: 48, base: 10, category: "decoration", layer: 3 }],
-  ["flower-bed-small", { name: "Small flower bed", src: "/assets/decoration/flower-bed.svg", width: 36, height: 36, base: 8, category: "decoration", layer: 3 }],
-  ...props.map(([id, name, size, cols, rows, base]) => [id, { name, src: `/assets/decoration/${id}.png`, width: size, height: size, cols, rows, base, category: "decoration", layer: 3, joins: id === "fence" }]),
-  ...people.map(([id, name]) => [id, character(name, `/assets/characters/${id}.png`)])
+  ...Object.entries(BUILDINGS).map(([id, { name, picture, base = 48 }]) => [id, { name, src: `/assets/buildings/neobrutalist/${picture}.png`, width: 215, height: 215, cols: 3, rows: 3, base, category: "buildings", layer: 2 }]),
+  ["flower-bed", { name: "Flower bed", src: "/assets/decoration/neobrutalist/flower-bed.svg", width: 48, height: 48, base: 10, category: "decoration", layer: 3 }],
+  ["flower-bed-small", { name: "Small flower bed", src: "/assets/decoration/neobrutalist/flower-bed.svg", width: 36, height: 36, base: 8, category: "decoration", layer: 3 }],
+  ...props.map(([id, name, size, cols, rows, base, shift]) => [id, { name, src: `/assets/decoration/neobrutalist/${id}.png`, width: size, height: size, cols, rows, base, shift, category: "decoration", layer: 3, joins: id === "fence" }]),
+  ...people.map(([id, name]) => [id, character(name, `/assets/characters/neobrutalist/${id}.png`)])
 ]);
 
+const minimalist: [string, string, number, number][] = [
+  ["textbook", "buildings/textbook", 215, 42],
+  ["sem", "buildings/blue", 215, 44],
+  ["genyo", "buildings/purple", 215, 48],
+  ["checkbox", "buildings/yellow", 215, 48],
+  ["training", "buildings/magenta", 215, 45],
+  ["mind", "buildings/green", 215, 48],
+  ["sales", "buildings/textbook", 215, 42],
+  ["desk", "buildings/blue", 215, 44],
+  ["tree", "decoration/tree", 134, 9],
+  ["pond", "decoration/pond", 208, 60],
+  ["fountain", "decoration/fountain", 180, 35],
+  ["bench", "decoration/bench", 66, 15],
+  ["fence", "decoration/fence", 72, 24],
+  ["trash-bin", "decoration/trash-bin", 45, 8],
+  ["cone-yellow", "decoration/cone-yellow", 38, 8],
+  ["cone-red", "decoration/cone-red", 38, 8],
+  ["cone-black", "decoration/cone-black", 38, 8],
+  ["cone-blue", "decoration/cone-blue", 38, 8],
+  ["post-yellow", "decoration/post-yellow", 50, 6],
+  ["post-orange", "decoration/post-orange", 50, 6],
+  ["lamp-round", "decoration/lamp-round", 116, 5],
+  ["lamp-flat", "decoration/lamp-flat", 116, 5],
+  ["lamp-tapered", "decoration/lamp-tapered", 116, 5],
+  ["flower-bed", "decoration/flower-bed", 54, 3],
+  ["flower-bed-small", "decoration/flower-bed", 40, 3],
+  ["boy-short-hair", "characters/boy-center-part", 84, 8],
+  ["boy-swept-hair", "characters/boy-swept-hair", 84, 8],
+  ["boy-center-part", "characters/boy-center-part", 84, 8],
+  ["boy-center-part-glasses", "characters/boy-center-part-glasses", 84, 8],
+  ["girl-long-hair", "characters/girl-long-hair", 84, 8],
+  ["girl-pigtails", "characters/girl-pigtails", 84, 8],
+  ["girl-pigtails-glasses", "characters/girl-pigtails-glasses", 84, 8]
+];
+
+const redrawn = minimalist.map(([id, picture, size, base]) => {
+  const [kind, file] = picture.split("/");
+  return [id, { ...ASSETS[id], src: `/assets/${kind}/minimalist/${file}.png`, width: size, height: size, base }];
+});
+
 export const catalog: Catalog = { assets: ASSETS, buildings: BUILDINGS, villagers: VILLAGERS };
+const minimalistCatalog: Catalog = { ...catalog, assets: { ...ASSETS, ...Object.fromEntries(redrawn) } };
+
+export const catalogOf = (theme: Theme) => theme === "minimalist" ? minimalistCatalog : catalog;
+export const avatarOf = ({ id }: User, theme: Theme) => catalogOf(theme).assets[avatars[id % avatars.length]].src;
 export const BUILDER_ASSETS = Object.keys(ASSETS);
+export const tilesText = ({ cols, rows }: { cols: number; rows: number }) => `${cols} × ${rows} ${cols * rows === 1 ? "tile" : "tiles"}`;
 
 const scenery: [string, number, number, boolean?][] = [
   ["fountain", 17, 17],
@@ -142,7 +187,7 @@ const run = <T>(mode: IDBTransactionMode, action: (store: IDBObjectStore) => IDB
 export const loadTown = async (): Promise<Town> => {
   try {
     const town: Town | undefined = JSON.parse(localStorage.getItem("detached-town") ?? "null") ?? await run<Town | undefined>("readonly", (store) => store.get("current"));
-    return town?.version === TOWN_VERSION ? town : createTown();
+    return town?.version === TOWN_VERSION ? settleFences(town, catalog) : createTown();
   } catch {
     return createTown();
   }
