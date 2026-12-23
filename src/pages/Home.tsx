@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import type { Variants } from "motion/react";
 import * as m from "motion/react-m";
-import { TbChevronUp, TbGauge, TbHammer, TbPalette, TbWalk } from "react-icons/tb";
+import { TbArrowsMove, TbBulb, TbChevronUp, TbGauge, TbHammer, TbPalette, TbWalk } from "react-icons/tb";
 
 import { transitions } from "../animations/transitions";
 import { demoUser as user } from "../data/navInfo";
@@ -14,6 +14,7 @@ import { anchorOnMap, mapBox, spriteBox } from "../engine/renderer/projection";
 import TownMap from "../engine/renderer/TownMap";
 import { menuItem, townClouds } from "../utils/styles";
 import useAnimations from "../hooks/useAnimations";
+import useSavedSwitch from "../hooks/useSavedSwitch";
 
 import type { Placement, Theme, Town } from "../engine/contract/bundle";
 
@@ -22,10 +23,13 @@ import SwitchMenu from "../components/ui/SwitchMenu";
 import Clouds from "../components/ui/Clouds";
 import Sidebar from "../components/layout/Sidebar";
 import BuildingSign from "../components/town/BuildingSign";
+import MapArrows from "../components/town/MapArrows";
 import MapZoom from "../components/town/MapZoom";
 import SpeedDisplay from "../components/town/SpeedDisplay";
-import TownBuilder from "../components/town/TownBuilder";
+import TownBuilder from "../components/builder/TownBuilder";
 import VillagerCard from "../components/town/VillagerCard";
+
+const isTouch = window.matchMedia("(pointer: coarse)").matches;
 
 export default function Home() {
   const frame = useRef<HTMLDivElement>(null);
@@ -39,6 +43,8 @@ export default function Home() {
   const [building, setBuilding] = useState(false);
   const [asking, setAsking] = useState(false);
   const [timing, setTiming] = useState(false);
+  const [showArrows, toggleArrows] = useSavedSwitch("detached-town-arrows", isTouch);
+  const [showTips, toggleTips] = useSavedSwitch("detached-town-tips");
   const [theme, setTheme] = useState<Theme>("neobrutalist");
   const places = town?.objects.filter(({ asset }) => isBuilding(catalog, asset)) ?? [];
   const people = town?.objects.filter(({ asset }) => isVillager(catalog, asset)) ?? [];
@@ -51,6 +57,8 @@ export default function Home() {
   const switches = [
     { label: "Animations", icon: TbWalk, on: animated, onPress: () => { close(); setMenuOpen(false); setAsking(true); } },
     { label: "Speed Display", icon: TbGauge, on: timing, onPress: () => setTiming(!timing) },
+    { label: "Arrow Buttons", icon: TbArrowsMove, on: showArrows, onPress: toggleArrows },
+    { label: "Tips", icon: TbBulb, on: showTips, onPress: () => { setHinting(true); toggleTips(); } },
     { label: "Minimalist UI", icon: TbPalette, on: theme === "minimalist", onPress: () => setTheme(theme === "minimalist" ? "neobrutalist" : "minimalist") }
   ];
 
@@ -171,14 +179,15 @@ export default function Home() {
           </button>
         </m.div>
         <m.div {...enter(transitions.slide({ direction: "right", distance: 15, delay: 0.6 }))} className="pointer-events-none absolute inset-0 z-4 *:pointer-events-auto">
+          {showArrows && town && !picked && <MapArrows camera={camera} town={town} className={`inset-4 max-lg:inset-x-6 max-md:[--down:9.5rem] ${timing ? "max-md:[--up:9.5rem]" : ""}`} />}
           <MapZoom camera={camera} className={`right-7 bottom-7 max-md:right-4.5 max-md:bottom-4.5 max-md:flex-col ${picked ? "max-md:hidden" : ""}`} />
           <button type="button" disabled={!town} onClick={() => { close(); setMenuOpen(false); setBuilding(true); }} className={`brutal brutal-interactive absolute right-7 bottom-23 flex h-12.5 cursor-pointer items-center gap-2.5 rounded-full bg-diwa-orange px-5.5 font-helvetica font-bold max-md:right-auto max-md:bottom-6 max-md:left-7.5 ${picked ? "max-md:hidden minimal:max-lg:hidden" : ""}`}>
             <TbHammer size={22} />
             EDIT TOWN
           </button>
         </m.div>
-        {hinting && town && (
-          <m.div {...enter(transitions.slide({ direction: "down", distance: 40, delay: 0.7 }))} className="pointer-events-none absolute bottom-7 left-1/2 z-4 w-max -translate-x-1/2 pt-4 max-md:w-auto max-md:right-21 max-md:bottom-26 max-md:left-7.5 max-md:translate-x-0">
+        {showTips && hinting && town && (
+          <m.div {...enter(transitions.slide({ direction: "down", distance: 40, delay: 0.7 }))} className={`pointer-events-none absolute left-1/2 z-4 w-max -translate-x-1/2 pt-4 max-md:w-auto max-md:right-21 max-md:bottom-26 max-md:left-7.5 max-md:translate-x-0 ${showArrows ? "bottom-20" : "bottom-7"}`}>
             <p className="taped-note pointer-events-auto relative bg-white whitespace-nowrap max-md:whitespace-normal">Pick a building to see what is inside</p>
           </m.div>
         )}
@@ -193,7 +202,7 @@ export default function Home() {
         onConfirm={() => { setAsking(false); toggle(); }}
         onCancel={() => setAsking(false)}
       />
-      {building && town && <TownBuilder town={town} theme={theme} timing={timing} animated={animated} onSave={setTown} onClose={() => setBuilding(false)} />}
+      {building && town && <TownBuilder town={town} theme={theme} timing={timing} animated={animated} showArrows={showArrows} showTips={showTips} onSave={setTown} onClose={() => setBuilding(false)} />}
     </main>
   )
 }

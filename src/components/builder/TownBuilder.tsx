@@ -20,8 +20,9 @@ import AddPicture from "./AddPicture";
 import JoinSettings from "./JoinSettings";
 import LayerIcon from "./LayerIcon";
 import LayersGuide from "./LayersGuide";
-import MapZoom from "./MapZoom";
-import SpeedDisplay from "./SpeedDisplay";
+import MapArrows from "../town/MapArrows";
+import MapZoom from "../town/MapZoom";
+import SpeedDisplay from "../town/SpeedDisplay";
 
 const arrows = [["up", TbArrowUp, 0, -1, "col-start-2"], ["left", TbArrowLeft, -1, 0, "col-start-1 row-start-2"], ["down", TbArrowDown, 0, 1, "row-start-2"], ["right", TbArrowRight, 1, 0, "row-start-2"]] as const;
 const tabs = [["add", "Add", TbPlus], ["map", "Map & Backup", TbGrid4X4]] as const;
@@ -38,11 +39,13 @@ interface TownBuilderProps {
   theme: Theme;
   timing: boolean;
   animated: boolean;
+  showArrows: boolean;
+  showTips: boolean;
   onSave: (town: Town) => void;
   onClose: () => void;
 }
 
-export default function TownBuilder({ town: savedTown, theme, timing, animated, onSave, onClose }: TownBuilderProps) {
+export default function TownBuilder({ town: savedTown, theme, timing, animated, showArrows, showTips, onSave, onClose }: TownBuilderProps) {
   const [town, setTown] = useState(savedTown);
   const { canUndo, canRedo, undo, redo, run: edit } = useEditor(town, catalog, setTown);
   const camera = useCamera();
@@ -322,7 +325,7 @@ export default function TownBuilder({ town: savedTown, theme, timing, animated, 
         <button type="button" onClick={save} aria-label="Save town" className={`${pill} bg-white minimal:md:hidden`}><TbDeviceFloppy size={20} /><span className="max-md:hidden">SAVE</span></button>
         <button type="button" onClick={leave} className={`${pill} bg-diwa-orange max-md:px-4 minimal:md:hidden`}><TbArrowRight size={20} className="max-md:hidden" />VIEW TOWN</button>
       </header>
-      <p role="status" className={`taped-note absolute top-19 right-4.5 left-3.5 z-24 max-md:text-sm md:top-26 md:right-auto md:left-2/3 md:w-max md:max-w-80 md:-translate-x-1/2 xl:top-7.5 xl:left-1/2 xl:max-w-125 minimal:md:top-20 minimal:md:left-[calc(50%-12rem)] minimal:xl:top-5.5 ${alert ? "bg-diwa-magenta text-white" : "bg-white"}`}>{alert || tip}</p>
+      {(alert || showTips) && <p role="status" className={`taped-note absolute top-19 right-4.5 left-3.5 z-24 max-md:text-sm md:top-26 md:right-auto md:left-2/3 md:w-max md:max-w-80 md:-translate-x-1/2 xl:top-7.5 xl:left-1/2 xl:max-w-125 minimal:md:top-20 minimal:md:left-[calc(50%-12rem)] minimal:xl:top-5.5 ${alert ? "bg-diwa-magenta text-white" : "bg-white"}`}>{alert || tip}</p>}
       <aside aria-label="Town checklist" className="brutal brutal-offset-6 absolute top-26.5 left-6.5 z-20 w-69 rounded-2xl bg-wood p-2.5 pt-8 max-md:hidden minimal:hidden">
         <span aria-hidden="true" className="absolute top-2 left-1/2 z-2 grid h-9 w-30 -translate-x-1/2 place-items-center rounded-t-2xl rounded-b-md border-2 border-diwa-dark-blue bg-diwa-light-gray">
           <span className="size-3 rounded-full border-2 border-diwa-dark-blue bg-wood" />
@@ -345,6 +348,7 @@ export default function TownBuilder({ town: savedTown, theme, timing, animated, 
           </button>
         ))}
       </div>
+      {showArrows && <MapArrows camera={camera} town={town} className={`top-36 right-21 left-3.5 z-21 md:top-43 md:right-7 md:left-84 md:bottom-90 lg:bottom-75.5 xl:top-24 minimal:md:top-36 minimal:md:right-104 minimal:md:bottom-20 minimal:md:left-6 minimal:lg:bottom-6 minimal:xl:top-24 ${asset ? "bottom-102" : "bottom-92"} ${timing ? "[@media(min-height:48rem)]:max-md:top-68 md:max-xl:top-60 minimal:md:max-xl:top-60" : ""}`} />}
       <MapZoom camera={camera} className={`right-7 bottom-75.5 z-21 max-md:right-auto max-md:left-3.5 minimal:md:right-auto minimal:md:bottom-6 minimal:md:left-6 ${asset ? "max-md:bottom-88" : "max-md:bottom-78"}`} />
       <p className={`pointer-events-none absolute right-3.5 z-21 hidden h-9 items-center gap-2 rounded-lg border border-white/60 bg-diwa-dark-blue/60 px-3 font-helvetica text-xs font-bold tracking-widest text-white minimal:flex md:right-104 md:bottom-7 ${asset ? "max-md:bottom-89" : "max-md:bottom-79"}`}><TbHammer size={16} />BUILD MODE</p>
       <section aria-label="Add and edit" className={`absolute inset-x-0 bottom-0 z-25 flex h-71 flex-col drop-shadow-[0_-5px_0_var(--color-diwa-dark-blue)] minimal:drop-shadow-[0_-1px_3px_rgb(0_55_123/0.18)] minimal:md:hidden ${asset ? "max-md:h-85" : "max-md:h-75"}`}>

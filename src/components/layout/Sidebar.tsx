@@ -51,15 +51,15 @@ export default function Sidebar({ user, switches, className = "" }: SidebarProps
     { label: "Close the Sidebar", icon: TbArrowLeft, expanded: true, position: "absolute left-full -ml-2" }
   ].map(({ label, icon: Icon, expanded, position }) => (
     <div key={label} className={`pointer-events-none inset-y-0 w-13 text-diwa-dark-blue minimal:hidden ${position}`}>
-      <button type="button" onClick={() => setOpen(!expanded)} aria-label={label} aria-expanded={expanded} className="pointer-events-auto absolute top-1/2 left-0 h-25 w-13 -translate-y-1/2 cursor-pointer hover:text-diwa-blue focus-visible:text-diwa-magenta focus-visible:outline-none">
+      <button type="button" onClick={() => setOpen(!expanded)} aria-label={label} aria-expanded={expanded} className="pointer-events-auto absolute top-4.5 left-0 h-25 w-13 cursor-pointer hover:text-diwa-blue focus-visible:text-diwa-magenta focus-visible:outline-none">
         <svg aria-hidden="true" viewBox="0 0 52 134" preserveAspectRatio="none" className="drop-brutal brutal-offset-3 size-full overflow-visible">
           <path d={`${tab}H0V0Z`} className="fill-white" />
           <path d={tab} strokeWidth="2" strokeLinejoin="round" vectorEffect="non-scaling-stroke" className="fill-none stroke-diwa-dark-blue" />
         </svg>
         <Icon size={26} className="absolute top-1/2 left-2 -translate-y-1/2" />
       </button>
-      {strip(`${expanded}Top`, "top-0 h-[calc(50%-49px)] -scale-y-100")}
-      {strip(`${expanded}Bottom`, "bottom-0 h-[calc(50%-49px)]")}
+      {strip(`${expanded}Top`, "top-0 h-4.75 -scale-y-100")}
+      {strip(`${expanded}Bottom`, "bottom-0 h-[calc(100%-117px)]")}
     </div>
   ));
 

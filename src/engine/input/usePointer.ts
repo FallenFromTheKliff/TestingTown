@@ -141,6 +141,7 @@ export default function usePointer({ svg, town, catalog, camera, ghost, snap = f
   const onPointerDown = (e: PointerEvent) => {
     if (e.button === 2 || !svg.current) return;
     finish();
+    camera?.halt();
     touches.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
     const screen = measure();
     if (touches.current.size === 1) {

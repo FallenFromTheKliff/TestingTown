@@ -32,18 +32,23 @@ export default function SpeedDisplay({ camera, town, animated, className }: Spee
     let since = previous;
     let count = 0;
     let moved = false;
+    let glided = false;
+    let zoomed = false;
+    let { zoom } = camera.get();
     let times: number[] = [];
 
     const step = (time: number) => {
       const took = time - previous;
       previous = time;
       count++;
+      if (camera.isGliding()) glided = moved = true;
       if (moved && took < HIDDEN_TAB) times.push(took);
       moved = false;
       if (times.length && !camera.isMoving()) {
         const sorted = times.toSorted((a, b) => a - b);
-        if (sorted.length >= FEWEST_FRAMES) setMove(`${Math.round(sorted[sorted.length >> 1])} ms, slowest ${Math.round(sorted.at(-1)!)} ms`);
+        if (sorted.length >= FEWEST_FRAMES) setMove(`${Math.round(sorted[sorted.length >> 1])} ms, slowest ${Math.round(sorted.at(-1)!)} ms, ${zoomed ? "zoom" : glided ? "arrows" : "swipe"}`);
         times = [];
+        zoomed = glided = false;
       }
       if (took > PAUSE && took < HIDDEN_TAB) setPause(`${Math.round(took)} ms, ${camera.isMoving() ? "moving the map" : time - editedAt.current < AFTER_EDIT ? "after an edit" : "at rest"}`);
       if (time - since > 1000) {
@@ -54,7 +59,12 @@ export default function SpeedDisplay({ camera, town, animated, className }: Spee
       request = requestAnimationFrame(step);
     };
     let request = requestAnimationFrame(step);
-    const unsubscribe = camera.subscribe(() => { moved = true; });
+    const unsubscribe = camera.subscribe(() => {
+      const next = camera.get().zoom;
+      moved = true;
+      zoomed ||= next !== zoom;
+      zoom = next;
+    });
     return () => {
       cancelAnimationFrame(request);
       unsubscribe();

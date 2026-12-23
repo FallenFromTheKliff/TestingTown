@@ -1,32 +1,12 @@
 import { useEffect, useState } from "react";
 
-const KEY = "detached-town-animations";
+import useSavedSwitch from "./useSavedSwitch";
+
 const WALK_AFTER = 2000;
 
-const loadChoice = () => {
-  try {
-    return localStorage.getItem(KEY) === "on";
-  } catch {
-    return false;
-  }
-};
-
-const saveChoice = (animated: boolean) => {
-  try {
-    localStorage.setItem(KEY, animated ? "on" : "off");
-  } catch {
-    return;
-  }
-};
-
 export default function useAnimations(loaded: boolean) {
-  const [animated, setAnimated] = useState(loadChoice);
+  const [animated, toggle] = useSavedSwitch("detached-town-animations");
   const [walking, setWalking] = useState(false);
-
-  const toggle = () => {
-    setAnimated(!animated);
-    saveChoice(!animated);
-  };
 
   useEffect(() => {
     if (!loaded || !animated) return;
