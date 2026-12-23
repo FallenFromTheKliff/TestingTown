@@ -3,6 +3,7 @@ import type { Catalog } from "../grid/catalog";
 import {
   changeObject,
   deleteObject,
+  deleteObjects,
   paintTile,
   placeObject,
   placeObjects,
@@ -16,10 +17,12 @@ export type Command =
   | { type: "placeMany"; objects: Placement[] }
   | { type: "move"; id: string; to: Partial<Pick<Placement, "x" | "y" | "dx" | "dy" | "flip">> }
   | { type: "delete"; id: string }
+  | { type: "deleteMany"; ids: string[] }
   | { type: "setLayer"; id: string; layer: number }
   | { type: "paintTile"; tile: string; x: number; y: number }
   | { type: "resize"; cols: number; rows: number }
   | { type: "setPicture"; code: string; patch: Partial<Asset> }
+  | { type: "addPictures"; pictures: Record<string, Asset> }
   | { type: "deletePicture"; code: string }
   | { type: "replace"; town: Town };
 
@@ -33,6 +36,8 @@ export const applyCommand = (town: Town, catalog: Catalog, command: Command): To
       return changeObject(town, catalog, command.id, command.to);
     case "delete":
       return deleteObject(town, command.id);
+    case "deleteMany":
+      return deleteObjects(town, command.ids);
     case "setLayer":
       return changeObject(town, catalog, command.id, { layer: command.layer });
     case "paintTile":
@@ -45,6 +50,8 @@ export const applyCommand = (town: Town, catalog: Catalog, command: Command): To
       const fits = settled.objects.every((object) => object.asset !== command.code || !tileProblem(settled, catalog, object));
       return fits ? settled : "That size does not fit the placed copies";
     }
+    case "addPictures":
+      return { ...town, custom: { ...town.custom, ...command.pictures } };
     case "deletePicture": {
       const custom = { ...town.custom };
       delete custom[command.code];

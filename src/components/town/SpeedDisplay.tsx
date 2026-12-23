@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 
+import { isLightweight, useSettings } from "../../settings/performance";
+
 import type { Town } from "../../engine/contract/bundle";
 import type { Camera } from "../../engine/input/camera";
 
@@ -11,11 +13,11 @@ const FEWEST_FRAMES = 8;
 interface SpeedDisplayProps {
   camera: Camera;
   town?: Town;
-  animated: boolean;
   className: string;
 }
 
-export default function SpeedDisplay({ camera, town, animated, className }: SpeedDisplayProps) {
+export default function SpeedDisplay({ camera, town, className }: SpeedDisplayProps) {
+  const lightweight = isLightweight(useSettings());
   const [now, setNow] = useState("counting...");
   const [move, setMove] = useState("drag or zoom the map");
   const [pause, setPause] = useState("none yet");
@@ -81,7 +83,7 @@ export default function SpeedDisplay({ camera, town, animated, className }: Spee
     ["Now", now],
     ["Last move", move],
     ["Last pause", pause],
-    ["Town", `${town?.objects.length ?? 0} items, animations ${animated ? "on" : "off"}`],
+    ["Town", `${town?.objects.length ?? 0} items, Lightweight ${lightweight ? "on" : "off"}`],
     ["Screen", `${window.innerWidth} × ${window.innerHeight} at ${window.devicePixelRatio}x`]
   ];
 

@@ -24,6 +24,7 @@ interface BuilderOptions {
   onClose: () => void;
 }
 
+const nothing: ReadonlySet<string> = new Set();
 const layoutOf = (town: Town) => JSON.stringify({ ...town, custom: undefined });
 const clamp = (value: number) => Math.max(-MAX_NUDGE, Math.min(MAX_NUDGE, value));
 
@@ -45,7 +46,8 @@ export default function useBuilder({ town: savedTown, theme, onSave, onClose }: 
   const [warning, setWarning] = useState("");
   const [blocked, setBlocked] = useState("");
   const [guiding, setGuiding] = useState(false);
-  const [file, setFile] = useState<File | null>(null);
+  const [files, setFiles] = useState<File[]>([]);
+  const [marked, setMarked] = useState<ReadonlySet<string> | null>(null);
   const [turned, setTurned] = useState(false);
   const [snap, setSnap] = useState(true);
   const [joining, setJoining] = useState(false);
@@ -96,13 +98,14 @@ export default function useBuilder({ town: savedTown, theme, onSave, onClose }: 
     setBlocked("");
     setWarning("");
     setMoving(true);
+    setMarked(null);
   };
   const toggleLayer = (level: number) => {
     cancel();
     setHidden({ ...hidden, [level]: !hidden[level] });
   };
   const work = (level: number) => {
-    cancel();
+    if (!marked || level === 1) cancel();
     if (level !== layer) setCategory("all");
     setLayer(level);
     setHidden({ ...hidden, [level]: false });
@@ -116,9 +119,20 @@ export default function useBuilder({ town: savedTown, theme, onSave, onClose }: 
     setMoving(false);
   };
   const select = (id: string) => {
+    if (marked) {
+      const next = new Set(marked);
+      if (!next.delete(id)) next.add(id);
+      return setMarked(next);
+    }
     cancel();
     setSelected(id);
   };
+  const startMarking = () => {
+    cancel();
+    setMarked(nothing);
+  };
+  const markLayer = () =>
+    setMarked(new Set([...(marked ?? []), ...objects.filter((item) => item.layer === layer).map(({ id }) => id)]));
 
   const run = (command: Command) => {
     const reason = edit(command);
@@ -127,6 +141,10 @@ export default function useBuilder({ town: savedTown, theme, onSave, onClose }: 
   };
 
   const remove = () => {
+    if (marked?.size) {
+      run({ type: "deleteMany", ids: [...marked] });
+      return setMarked(nothing);
+    }
     if (!object) return;
     run({ type: "delete", id: object.id });
     cancel();
@@ -143,6 +161,7 @@ export default function useBuilder({ town: savedTown, theme, onSave, onClose }: 
     if (tool !== id) setTool(id);
   };
   const handleTile = (x: number, y: number) => {
+    if (marked) return;
     if (!tool) return cancel();
     if (layer === 1) run({ type: "paintTile", tile: tool, x, y });
     else run({ type: "place", object: { id: crypto.randomUUID(), asset: tool, x, y, layer, flip: turned || undefined, ...offset } });
@@ -168,14 +187,14 @@ export default function useBuilder({ town: savedTown, theme, onSave, onClose }: 
   const updateAsset = (patch: Partial<Asset>) => {
     if (assetId) run({ type: "setPicture", code: assetId, patch });
   };
-  const addAsset = (next: Asset) => {
-    const id = `custom-${crypto.randomUUID()}`;
-    run({ type: "setPicture", code: id, patch: next });
-    work(next.layer);
-    setFile(null);
+  const addAssets = (next: Asset[]) => {
+    const pictures = Object.fromEntries(next.map((picture) => [`custom-${crypto.randomUUID()}`, picture]));
+    run({ type: "addPictures", pictures });
+    work(next[0].layer);
+    setFiles([]);
     setTab("add");
     setCategory("custom");
-    setTool(id);
+    if (next.length === 1) setTool(Object.keys(pictures)[0]);
   };
 
   useEffect(() => {
@@ -186,7 +205,7 @@ export default function useBuilder({ town: savedTown, theme, onSave, onClose }: 
 
   useEffect(() => {
     const handleKey = (e: KeyboardEvent) => {
-      if (guiding || file || question || joining || e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement)
+      if (guiding || files.length || question || joining || e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement)
         return;
       const key = e.key.toLowerCase();
       if ((e.ctrlKey || e.metaKey) && (key === "z" || key === "y")) {
@@ -246,7 +265,7 @@ export default function useBuilder({ town: savedTown, theme, onSave, onClose }: 
     asset,
     assetId,
     updateAsset,
-    addAsset,
+    addAssets,
     category,
     setCategory,
     categories,
@@ -257,8 +276,11 @@ export default function useBuilder({ town: savedTown, theme, onSave, onClose }: 
     resize,
     guiding,
     setGuiding,
-    file,
-    setFile,
+    files,
+    setFiles,
+    marked,
+    startMarking,
+    markLayer,
     joining,
     setJoining,
     question,

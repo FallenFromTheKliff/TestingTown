@@ -6,32 +6,36 @@ import type { Camera } from "../input/camera";
 import { createCrowd, type Crowd } from "./crowd";
 
 const STEP = 50;
+const START_AFTER = 2000;
+const calm = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 interface CrowdOptions {
   town?: Town;
   catalog: Catalog;
   camera: Camera;
   frame: RefObject<HTMLDivElement | null>;
-  animated: boolean;
   walking: boolean;
   held: string | null;
 }
 
-export default function useCrowd({ town, catalog, camera, frame, animated, walking, held }: CrowdOptions) {
+export default function useCrowd({ town, catalog, camera, frame, walking, held }: CrowdOptions) {
   const crowd = useRef<Crowd | null>(null);
+  const madeAt = useRef(0);
 
   useEffect(() => {
-    crowd.current = town && animated && frame.current ? createCrowd(town, catalog, frame.current) : null;
-  }, [town, catalog, frame, animated]);
+    crowd.current = town && frame.current ? createCrowd(town, catalog, frame.current) : null;
+    madeAt.current = performance.now();
+  }, [town, catalog, frame]);
 
   useEffect(() => {
     crowd.current?.hold(held);
-  }, [held, town, animated]);
+  }, [held, town]);
 
   useEffect(() => {
-    if (!walking) return;
+    if (!walking || calm) return;
     const timer = window.setInterval(() => {
-      if (!camera.isMoving()) crowd.current?.tick(STEP / 1000);
+      if (document.hidden || camera.isMoving() || performance.now() - madeAt.current < START_AFTER) return;
+      crowd.current?.tick(STEP / 1000);
     }, STEP);
     return () => window.clearInterval(timer);
   }, [walking, camera]);

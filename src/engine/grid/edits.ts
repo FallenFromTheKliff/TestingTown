@@ -142,6 +142,11 @@ export const deleteObject = (town: Town, id: string): Town => ({
   objects: town.objects.filter((object) => object.id !== id)
 });
 
+export const deleteObjects = (town: Town, ids: string[]): Town => {
+  const gone = new Set(ids);
+  return { ...town, objects: town.objects.filter(({ id }) => !gone.has(id)) };
+};
+
 export const paintTile = (town: Town, tile: string, x: number, y: number): Town | string => {
   const size = tile === "intersection" ? 2 : 1;
   if (x < 0 || y < 0 || x + size > town.cols || y + size > town.rows) return edgeProblem;

@@ -15,20 +15,20 @@ const SIGN_HALF = 258;
 const VILLAGER_HALF = 120;
 const EDGE = 24;
 const BUTTONS_EDGE = 130;
+const GEAR_EDGE = 84;
 
 interface PopupOptions {
   town?: Town;
   theme: Theme;
   camera: Camera;
   frame: RefObject<HTMLDivElement | null>;
-  animated: boolean;
   walking: boolean;
 }
 
-export default function usePopup({ town, theme, camera, frame, animated, walking }: PopupOptions) {
+export default function usePopup({ town, theme, camera, frame, walking }: PopupOptions) {
   const [picked, setPicked] = useState<Placement | null>(null);
   const [{ flipped, shift }, setCard] = useState({ flipped: false, shift: 0 });
-  const { spotOf } = useCrowd({ town, catalog, camera, frame, animated, walking, held: picked?.id ?? null });
+  const { spotOf } = useCrowd({ town, catalog, camera, frame, walking, held: picked?.id ?? null });
 
   const pick = (id: string) => {
     const map = frame.current?.querySelector("svg");
@@ -53,7 +53,8 @@ export default function usePopup({ town, theme, camera, frame, animated, walking
     const to = flips ? Math.max(need, from) : Math.min(clientWidth - need, from);
     const middle = clientHeight / 2 + (y + view.y) * unit;
     const isNearButtons = flips ? to - need < 250 : to + need > clientWidth - 230;
-    const top = (flips && to - need < 170 ? BUTTONS_EDGE : EDGE) + half;
+    const isUnderGear = !flips && to + need > clientWidth - 100;
+    const top = (flips && to - need < 170 ? BUTTONS_EDGE : isUnderGear ? GEAR_EDGE : EDGE) + half;
     const bottom = clientHeight - (isNearButtons ? BUTTONS_EDGE : EDGE) - half;
     camera.set({ ...view, x: (to - clientWidth / 2) / unit - x });
     setCard({ flipped: flips, shift: Math.round(Math.max(top, Math.min(bottom, middle)) - middle) });

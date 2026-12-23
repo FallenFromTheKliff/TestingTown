@@ -1,5 +1,6 @@
 import { TbArrowBackUp, TbArrowForwardUp, TbArrowRight, TbDeviceFloppy } from "react-icons/tb";
 
+import { useSettings } from "../../settings/performance";
 import { townStyles } from "../../utils/styles";
 
 import type { Builder } from "../../hooks/useBuilder";
@@ -10,7 +11,8 @@ const act = isTouch ? "Tap" : "Click";
 const tipPlace =
   "absolute top-19 right-4.5 left-3.5 z-24 md:top-26 md:right-auto md:left-2/3 md:w-max md:max-w-80 md:-translate-x-1/2 xl:top-7.5 xl:left-1/2 xl:max-w-125 minimal:md:top-20 minimal:md:left-[calc(50%-12rem)] minimal:xl:top-5.5";
 
-const tipFor = ({ town, layer, tool, armed, asset, object, canSnap, snap }: Builder) => {
+const tipFor = ({ town, layer, tool, armed, asset, object, canSnap, snap, marked }: Builder) => {
+  if (marked) return `${act} items to select them, then delete them together`;
   if (object && asset) return `Drag ${asset.name} to move it, or use the arrows`;
   if (armed?.layer === 1) return `${act} tiles to paint ${armed.name.toLowerCase()}`;
   if (armed) {
@@ -23,7 +25,8 @@ const tipFor = ({ town, layer, tool, armed, asset, object, canSnap, snap }: Buil
   return `Pick something to add to Layer\u00A0${layer}, or ${act.toLowerCase()} an item to edit it`;
 };
 
-export default function BuilderHeader({ builder, showTips }: { builder: Builder; showTips: boolean }) {
+export default function BuilderHeader({ builder }: { builder: Builder }) {
+  const { tips } = useSettings();
   const { canUndo, canRedo, undo, redo, status, save, leave, alert } = builder;
   const steps = [
     { label: "Undo", Icon: TbArrowBackUp, can: canUndo, onPress: undo },
@@ -62,7 +65,7 @@ export default function BuilderHeader({ builder, showTips }: { builder: Builder;
           VIEW TOWN
         </button>
       </header>
-      {(alert || showTips) && (
+      {(alert || tips) && (
         <p role="status" className={`taped-note max-md:text-sm ${tipPlace} ${alert ? "bg-diwa-magenta text-white" : "bg-white"}`}>
           {alert || tipFor(builder)}
         </p>

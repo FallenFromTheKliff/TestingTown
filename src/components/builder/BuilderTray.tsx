@@ -10,6 +10,7 @@ import BuilderTabs from "./BuilderTabs";
 import LayerIcon from "./LayerIcon";
 import { LayerRows } from "./LayersBoard";
 import MapSettings from "./MapSettings";
+import MarkedItems, { MarkButton, MarkTools } from "./MarkedItems";
 import PlacingTools, { FlipAndSnap } from "./PlacingTools";
 
 import type { Theme } from "../../engine/contract/bundle";
@@ -96,7 +97,8 @@ function EditView({ builder }: { builder: Builder }) {
 }
 
 export default function BuilderTray({ builder, theme }: { builder: Builder; theme: Theme }) {
-  const { layer, tool, armed, asset, tab } = builder;
+  const { layer, tool, armed, asset, tab, marked } = builder;
+  const title = marked ? "Select items" : armed ? `${layer === 1 ? "Painting" : "Placing"} ${armed.name}` : `Add to Layer ${layer}`;
   const placing = tool && layer > 1;
 
   return (
@@ -116,12 +118,17 @@ export default function BuilderTray({ builder, theme }: { builder: Builder; them
         ) : (
           <>
             <div className="mx-3.5 mb-2 flex items-end border-b-2 border-diwa-dark-blue/20 md:hidden minimal:border-b minimal:border-diwa-dark-blue/10">
-              {tool ? (
+              {marked ? (
+                <MarkTools builder={builder} />
+              ) : tool ? (
                 <PlacingTools builder={builder} view="title" />
               ) : (
                 <>
                   <BuilderTabs builder={builder} className="flex-1" />
-                  <AddPictureButton builder={builder} className="mb-1.5 px-2.5!" />
+                  <span className="mb-1.5 flex gap-2">
+                    <MarkButton builder={builder} />
+                    <AddPictureButton builder={builder} className="px-2.5!" />
+                  </span>
                 </>
               )}
             </div>
@@ -129,16 +136,37 @@ export default function BuilderTray({ builder, theme }: { builder: Builder; them
               <div className={`${strip} ${placing ? "" : "max-md:hidden"}`}>
                 <h2 className="mr-2 flex flex-1 items-center gap-2.5 font-helvetica text-xl font-bold whitespace-nowrap max-md:hidden">
                   <LayerIcon level={layer} />
-                  {armed ? `${layer === 1 ? "Painting" : "Placing"} ${armed.name}` : `Add to Layer ${layer}`}
+                  {title}
                 </h2>
-                {tool ? <PlacingTools builder={builder} /> : <AddPictureButton builder={builder} className="max-md:hidden" />}
+                {tool ? (
+                  <PlacingTools builder={builder} />
+                ) : (
+                  <span className="flex gap-3 max-md:hidden">
+                    {marked ? (
+                      <MarkTools builder={builder} />
+                    ) : (
+                      <>
+                        <MarkButton builder={builder} />
+                        <AddPictureButton builder={builder} className="" />
+                      </>
+                    )}
+                  </span>
+                )}
               </div>
-              <AssetList
-                builder={builder}
-                theme={theme}
-                filterStyle={`${strip} md:mt-1.5 ${placing ? "max-md:hidden" : ""}`}
-                cardStyle="scrollbar-chunky mt-1.5 flex gap-2.5 overflow-x-auto px-0.5 pb-2 max-md:px-3.5"
-              />
+              {marked ? (
+                <MarkedItems
+                  builder={builder}
+                  theme={theme}
+                  cardStyle="scrollbar-chunky mt-3 flex gap-2.5 overflow-x-auto px-0.5 pb-2 max-md:mt-1.5 max-md:px-3.5"
+                />
+              ) : (
+                <AssetList
+                  builder={builder}
+                  theme={theme}
+                  filterStyle={`${strip} md:mt-1.5 ${placing ? "max-md:hidden" : ""}`}
+                  cardStyle="scrollbar-chunky mt-1.5 flex gap-2.5 overflow-x-auto px-0.5 pb-2 max-md:px-3.5"
+                />
+              )}
             </div>
             {tab === "map" && (
               <div className="flex max-h-60 flex-col gap-2.5 overflow-y-auto px-3.5 pt-1 pb-3 md:hidden">

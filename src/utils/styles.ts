@@ -8,7 +8,6 @@ export const townClouds = [
 const goldFocus = "focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-diwa-gold! minimal:focus-visible:outline-diwa-cyan!";
 
 export const pressedTone = "bg-white hover:bg-diwa-cyan/10 aria-pressed:bg-diwa-gold minimal:bg-diwa-dark-blue/5 minimal:aria-pressed:bg-diwa-dark-blue minimal:aria-pressed:text-white";
-export const menuItem = "flex min-h-11.5 w-full cursor-pointer items-center gap-3 px-4 hover:bg-diwa-cyan/10 focus-visible:bg-diwa-gold focus-visible:outline-none minimal:focus-visible:bg-diwa-cyan/10";
 
 const choice = `cursor-pointer border-2 border-diwa-dark-blue minimal:border-transparent font-helvetica text-sm font-bold whitespace-nowrap ${goldFocus}`;
 

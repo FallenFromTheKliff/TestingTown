@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { Variants } from "motion/react";
 import * as m from "motion/react-m";
-import { TbArrowsMove, TbBulb, TbGauge, TbHammer, TbPalette, TbWalk } from "react-icons/tb";
+import { TbHammer } from "react-icons/tb";
 
 import { transitions } from "../animations/transitions";
 import { demoUser as user } from "../data/navInfo";
@@ -11,17 +11,15 @@ import { doorOf } from "../engine/grid/walking";
 import useCamera from "../engine/input/useCamera";
 import { anchorOnMap, spriteBox } from "../engine/renderer/projection";
 import TownMap from "../engine/renderer/TownMap";
+import { useSettings } from "../settings/performance";
 import { townClouds } from "../utils/styles";
-import useAnimations from "../hooks/useAnimations";
 import usePopup from "../hooks/usePopup";
-import useSavedSwitch from "../hooks/useSavedSwitch";
 
 import type { Placement, Theme, Town } from "../engine/contract/bundle";
 
-import ConfirmModal from "../components/ui/ConfirmModal";
 import Clouds from "../components/ui/Clouds";
 import Sidebar from "../components/layout/Sidebar";
-import UserMenu from "../components/layout/UserMenu";
+import TownSettings from "../components/settings/TownSettings";
 import BuildingSign from "../components/town/BuildingSign";
 import MapArrows from "../components/town/MapArrows";
 import MapZoom from "../components/town/MapZoom";
@@ -29,50 +27,40 @@ import SpeedDisplay from "../components/town/SpeedDisplay";
 import TownBuilder from "../components/builder/TownBuilder";
 import VillagerCard from "../components/town/VillagerCard";
 
-const isTouch = window.matchMedia("(pointer: coarse)").matches;
 const buildingLabel =
   "brutal pointer-events-auto absolute flex -translate-x-1/2 -translate-y-full cursor-pointer items-center gap-1.5 rounded-lg py-1 pr-2.5 pl-1.5 font-helvetica text-xs font-bold whitespace-nowrap hover:bg-diwa-gold focus-visible:bg-diwa-gold focus-visible:outline-none minimal:rounded-md minimal:hover:bg-diwa-cyan/15 minimal:focus-visible:bg-diwa-cyan/15";
 const editButton =
   "brutal brutal-interactive absolute right-7 bottom-23 flex h-12.5 cursor-pointer items-center gap-2.5 rounded-full bg-diwa-orange px-5.5 font-helvetica font-bold max-md:right-auto max-md:bottom-6 max-md:left-7.5";
+const avatarFrame =
+  "brutal relative z-1 block rounded-lg bg-wood p-2 minimal:rounded-l-full minimal:bg-white minimal:py-1.5 minimal:pr-0 minimal:pl-1.5 minimal:shadow-none!";
+const nameplate =
+  "brutal -ml-1.5 flex flex-col justify-center self-stretch rounded-r-xl bg-white px-5 minimal:ml-0 minimal:rounded-r-full minimal:pl-2.5 minimal:shadow-none!";
 const hintPlace =
   "pointer-events-none absolute left-1/2 z-4 w-max -translate-x-1/2 pt-4 max-md:right-21 max-md:bottom-26 max-md:left-7.5 max-md:w-auto max-md:translate-x-0";
-const askAnimations = {
-  on: {
-    message: "Turn on animations?",
-    description:
-      "The clouds will drift and the villagers will walk around. This can feel slow on older phones and computers. The town will refresh to apply this.",
-    confirmText: "TURN ON",
-    cancelText: "NOT NOW"
-  },
-  off: {
-    message: "Turn off animations?",
-    description: "The clouds and villagers will stand still. The town will refresh to apply this.",
-    confirmText: "TURN OFF",
-    cancelText: "KEEP ON"
-  }
-};
 
 export default function Home() {
   const frame = useRef<HTMLDivElement>(null);
   const camera = useCamera();
   const [town, setTown] = useState<Town>();
-  const { animated, walking, toggle } = useAnimations(Boolean(town));
+  const { walking, animations, outlines, arrows, tips, speed } = useSettings();
   const [hinting, setHinting] = useState(true);
-  const [menuOpen, setMenuOpen] = useState(false);
   const [building, setBuilding] = useState(false);
-  const [asking, setAsking] = useState(false);
-  const [timing, setTiming] = useState(false);
-  const [showArrows, toggleArrows] = useSavedSwitch("detached-town-arrows", isTouch);
-  const [showTips, toggleTips] = useSavedSwitch("detached-town-tips");
+  const [adjusting, setAdjusting] = useState(false);
   const [theme, setTheme] = useState<Theme>("neobrutalist");
   const catalog = catalogOf(theme);
   const avatar = avatarOf(user, theme);
-  const { picked, flipped, style, pick: openCard, close } = usePopup({ town, theme, camera, frame, animated, walking: walking && !building });
+  const {
+    picked,
+    flipped,
+    style,
+    pick: openCard,
+    close: closeCard
+  } = usePopup({ town, theme, camera, frame, walking: walking && !building });
   const places = town?.objects.filter(({ asset }) => isBuilding(catalog, asset)) ?? [];
   const people = town?.objects.filter(({ asset }) => isVillager(catalog, asset)) ?? [];
   const isBuildingPicked = picked && isBuilding(catalog, picked.asset);
 
-  const enter = (variants: Variants) => ({ variants, initial: animated ? "hidden" : false, animate: "visible" });
+  const enter = (variants: Variants) => ({ variants, initial: animations ? "hidden" : false, animate: "visible" });
   const nameOf = (object: Placement) => spriteBox(catalog, object, town?.custom).name;
   const labelStyle = (object: Placement) => {
     if (!town) return {};
@@ -80,42 +68,24 @@ export default function Home() {
     return anchorOnMap(town, left, bottom - height - 5);
   };
 
+  const close = () => {
+    closeCard();
+    setAdjusting(false);
+  };
   const pick = (id: string) => {
     openCard(id);
+    setAdjusting(false);
     setHinting(false);
-    setMenuOpen(false);
   };
-  const askFirst = () => {
-    close();
-    setMenuOpen(false);
-    setAsking(true);
-  };
-  const pressTips = () => {
+  const adjust = (open: boolean) => {
+    closeCard();
     setHinting(true);
-    toggleTips();
-  };
-  const openMenu = () => {
-    setMenuOpen(!menuOpen);
-    close();
+    setAdjusting(open);
   };
   const openBuilder = () => {
     close();
-    setMenuOpen(false);
     setBuilding(true);
   };
-
-  const switches = [
-    { label: "Animations", icon: TbWalk, on: animated, onPress: askFirst },
-    { label: "Speed Display", icon: TbGauge, on: timing, onPress: () => setTiming(!timing) },
-    { label: "Arrow Buttons", icon: TbArrowsMove, on: showArrows, onPress: toggleArrows },
-    { label: "Tips", icon: TbBulb, on: showTips, onPress: pressTips },
-    {
-      label: "Minimalist UI",
-      icon: TbPalette,
-      on: theme === "minimalist",
-      onPress: () => setTheme(theme === "minimalist" ? "neobrutalist" : "minimalist")
-    }
-  ];
 
   useEffect(() => {
     loadTown().then(setTown);
@@ -123,13 +93,11 @@ export default function Home() {
 
   useEffect(() => {
     const handleKey = (e: KeyboardEvent) => {
-      if (e.key !== "Escape") return;
-      close();
-      setMenuOpen(false);
+      if (e.key === "Escape") close();
     };
     window.addEventListener("keydown", handleKey);
     return () => window.removeEventListener("keydown", handleKey);
-  }, [close]);
+  });
 
   const labels = (
     <m.div
@@ -159,9 +127,9 @@ export default function Home() {
 
   return (
     <main
-      key={String(animated)}
       data-theme={theme}
-      data-animated={animated}
+      data-animated={animations}
+      data-outlines={outlines}
       className="fixed inset-0 overflow-clip bg-linear-to-b from-diwa-light-blue to-diwa-blue font-franklin text-diwa-dark-blue"
     >
       <title>DLT | Builder Test</title>
@@ -209,24 +177,33 @@ export default function Home() {
           {...enter(transitions.slide({ direction: "left", delay: 0.6 }))}
           className="pointer-events-none fixed inset-y-0 left-0 z-5 w-13 lg:hidden [&_dialog]:pointer-events-auto"
         >
-          <Sidebar user={user} avatar={avatar} switches={switches} className={picked ? "max-md:hidden" : ""} />
+          <Sidebar user={user} avatar={avatar} className={picked ? "max-md:hidden" : ""} />
         </m.div>
         <m.div
           {...enter(transitions.slide({ direction: "left", distance: 40, delay: 0.6 }))}
-          className="absolute bottom-6.5 left-6.5 z-4 max-lg:hidden"
+          className="pointer-events-none absolute bottom-6.5 left-6.5 z-4 flex items-center minimal:rounded-full minimal:shadow-[0_1px_3px_rgb(0_55_123/0.16)] max-lg:hidden"
         >
-          <UserMenu user={user} avatar={avatar} switches={switches} open={menuOpen} onToggle={openMenu} />
+          <span className={avatarFrame}>
+            <span
+              aria-hidden="true"
+              style={{ backgroundImage: `url(${avatar})` }}
+              className="portrait block size-18 shrink-0 rounded-xs minimal:size-11"
+            />
+          </span>
+          <p className={nameplate}>
+            <b className="font-helvetica text-lg/tight">{user.name.split(" ")[0]}</b>
+            <span className="text-sm capitalize">{user.role.toLowerCase()}</span>
+          </p>
         </m.div>
         <m.div
           {...enter(transitions.slide({ direction: "right", distance: 15, delay: 0.6 }))}
           className="pointer-events-none absolute inset-0 z-4 *:pointer-events-auto"
         >
-          {showArrows && town && !picked && (
+          {arrows && town && !picked && (
             <MapArrows
               camera={camera}
               town={town}
-              animated={animated}
-              className={`inset-4 max-lg:inset-x-6 max-md:[--down:9.5rem] ${timing ? "max-md:[--up:9.5rem]" : ""}`}
+              className={`inset-4 max-lg:inset-x-6 max-md:[--down:9.5rem] ${speed ? "max-md:[--up:12.5rem]" : ""}`}
             />
           )}
           <MapZoom
@@ -243,10 +220,16 @@ export default function Home() {
             EDIT TOWN
           </button>
         </m.div>
-        {showTips && hinting && town && (
+        <m.div
+          {...enter(transitions.slide({ direction: "right", distance: 15, delay: 0.6 }))}
+          className="pointer-events-none absolute inset-0 z-27 *:pointer-events-auto"
+        >
+          <TownSettings open={adjusting} theme={theme} onToggle={adjust} onTheme={setTheme} />
+        </m.div>
+        {tips && hinting && town && (
           <m.div
             {...enter(transitions.slide({ direction: "down", distance: 40, delay: 0.7 }))}
-            className={`${hintPlace} ${showArrows ? "bottom-20" : "bottom-7"}`}
+            className={`${hintPlace} ${arrows ? "bottom-20" : "bottom-7"}`}
           >
             <p className="taped-note pointer-events-auto relative bg-white whitespace-nowrap max-md:whitespace-normal">
               Pick a building to see what is inside
@@ -254,31 +237,17 @@ export default function Home() {
           </m.div>
         )}
       </div>
-      {timing && !building && (
+      {speed && !building && (
         <SpeedDisplay
           camera={camera}
           town={town}
-          animated={animated}
-          className="top-6.5 left-6.5 max-lg:right-7 max-lg:left-auto max-md:top-4.5 max-md:right-4.5"
+          className="top-6.5 left-6.5 max-lg:top-20 max-lg:right-7 max-lg:left-auto max-md:right-4.5"
         />
       )}
-      <ConfirmModal
-        {...askAnimations[animated ? "off" : "on"]}
-        open={asking}
-        onConfirm={() => {
-          setAsking(false);
-          toggle();
-        }}
-        onCancel={() => setAsking(false)}
-      />
       {building && town && (
         <TownBuilder
           town={town}
           theme={theme}
-          timing={timing}
-          animated={animated}
-          showArrows={showArrows}
-          showTips={showTips}
           onSave={setTown}
           onClose={() => setBuilding(false)}
         />

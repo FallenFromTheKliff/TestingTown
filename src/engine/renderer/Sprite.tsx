@@ -35,7 +35,7 @@ export default function Sprite({ object, catalog, custom, depth, look = "plain",
       tabIndex={button ? 0 : undefined}
       aria-label={button ? name : undefined}
       onKeyDown={button ? (e) => e.key === "Enter" && onChoose(id) : undefined}
-      className={`outline-none ${looks[look]} ${active ? "cursor-pointer" : "pointer-events-none"} ${active && look === "plain" ? hover : ""}`}
+      className={`outline-none plain:focus-visible:outline-4 plain:focus-visible:outline-diwa-gold plain:minimal:focus-visible:outline-diwa-cyan ${looks[look]} ${active ? "cursor-pointer" : "pointer-events-none"} ${active && look === "plain" ? hover : ""}`}
     >
       <image
         href={src}

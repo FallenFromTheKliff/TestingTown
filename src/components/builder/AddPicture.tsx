@@ -3,16 +3,8 @@ import { TbAlertTriangle, TbPhotoPlus, TbPlus, TbX } from "react-icons/tb";
 
 import { LAYERS, type Asset, type Theme } from "../../engine/contract/bundle";
 import { adjustedSize, joiningSize, type JoinShape } from "../../engine/grid/joining";
-import {
-  fitToMap,
-  inspectPicture,
-  openPicture,
-  readPicture,
-  redraw,
-  shrinkPicture,
-  sizeOf,
-  type Art
-} from "../../engine/renderer/picture";
+import { fitToMap, readPicture, redraw } from "../../engine/renderer/picture";
+import { assetFrom, categoriesOn, loadPicture, pictureName, sizeOn, type Picture } from "../../utils/pictures";
 import { townStyles } from "../../utils/styles";
 
 import JoinFields from "./JoinFields";
@@ -24,6 +16,7 @@ const { pill, field } = townStyles;
 const PictureInput = ({ onChange }: { onChange: (e: ChangeEvent<HTMLInputElement>) => void }) => (
   <input
     type="file"
+    multiple
     accept="image/svg+xml,image/png"
     onClick={(e) => {
       e.currentTarget.value = "";
@@ -33,27 +26,20 @@ const PictureInput = ({ onChange }: { onChange: (e: ChangeEvent<HTMLInputElement
   />
 );
 
-interface Picture {
-  image: HTMLImageElement;
-  width: number;
-  height: number;
-  art: Art;
-}
-
 export function AddPictureButton({ builder, className }: { builder: Builder; className: string }) {
-  const { setFile, setWarning } = builder;
+  const { setFiles, setWarning } = builder;
 
-  const choosePicture = (e: ChangeEvent<HTMLInputElement>) => {
-    const next = e.target.files?.[0];
-    if (next)
-      readPicture(next).then(setFile, () => setWarning("That file could not be read. Save it to this device, then choose it again"));
+  const choosePictures = (e: ChangeEvent<HTMLInputElement>) => {
+    Promise.all([...(e.target.files ?? [])].map(readPicture)).then(setFiles, () =>
+      setWarning("A file could not be read. Save it to this device, then choose it again")
+    );
   };
 
   return (
     <label className={`${pill} bg-diwa-orange ${className}`}>
       <TbPhotoPlus size={20} />
       <span className="max-md:sr-only">ADD PICTURE</span>
-      <PictureInput onChange={choosePicture} />
+      <PictureInput onChange={choosePictures} />
     </label>
   )
 }
@@ -62,7 +48,7 @@ interface AddPictureProps {
   file: File;
   layer: number;
   theme: Theme;
-  onChoose: (file: File) => void;
+  onChoose: (files: File[]) => void;
   onAdd: (asset: Asset) => void;
   onClose: () => void;
 }
@@ -70,19 +56,13 @@ interface AddPictureProps {
 export default function AddPicture({ file, layer, theme, onChoose, onAdd, onClose }: AddPictureProps) {
   const [picture, setPicture] = useState<Picture | null>(null);
   const [broken, setBroken] = useState(false);
-  const [name, setName] = useState(file.name.replace(/\.\w+$/, ""));
+  const [name, setName] = useState(pictureName(file));
   const [level, setLevel] = useState(layer);
   const [category, setCategory] = useState("");
   const [joins, setJoins] = useState(false);
   const [shape, setShape] = useState<JoinShape>({ tiles: 2, turned: false, grow: 0, push: 0 });
-  const categories = level === 1 ? ["tiles", "roads"] : ["decoration", "buildings", "characters"];
-  const fit = picture ? Math.min(1, 192 / picture.width) : 1;
-  const size =
-    picture && level > 1
-      ? { width: Math.round(picture.width * fit), height: Math.round(picture.height * fit) }
-      : { width: 64, height: 64 };
-  const cols = picture && level > 1 ? (picture.art.width * fit) / 64 : 1;
-  const rows = picture && level > 1 ? Math.min(cols, (picture.art.height * fit) / 64) : 1;
+  const categories = categoriesOn(level);
+  const size = picture && sizeOn(picture, level);
   const { tiles, turned } = shape;
   const details = { name: name.trim() || "Picture", category: category || categories[0], layer: level };
   const fence = useMemo(() => {
@@ -100,22 +80,19 @@ export default function AddPicture({ file, layer, theme, onChoose, onAdd, onClos
           ...adjustedSize({ width: fence.width, height: fence.height, cols: fence.cols, rows: fence.rows, base: fence.base }, shape)
         }
       : null;
-  const [wide, deep] = [Math.ceil(joined?.cols ?? cols), Math.ceil(joined?.rows ?? rows)];
+  const [wide, deep] = [Math.ceil(joined?.cols ?? size?.cols ?? 1), Math.ceil(joined?.rows ?? size?.rows ?? 1)];
 
   const chooseAnother = (e: ChangeEvent<HTMLInputElement>) => {
-    const next = e.target.files?.[0];
-    if (next) readPicture(next).then(onChoose, () => setBroken(true));
+    Promise.all([...(e.target.files ?? [])].map(readPicture)).then(onChoose, () => setBroken(true));
   };
 
   useEffect(() => {
     let open = true;
-    openPicture(file)
-      .then((image) => {
-        const size = sizeOf(image);
-        const { art, turned } = inspectPicture(image) ?? { art: { x: 0, y: 0, ...size }, turned: false };
+    loadPicture(file)
+      .then((next) => {
         if (!open) return;
-        setPicture({ image, ...size, art });
-        setShape((current) => ({ ...current, turned }));
+        setPicture(next);
+        setShape((current) => ({ ...current, turned: next.turned }));
       })
       .catch(() => {
         if (open) setBroken(true);
@@ -219,7 +196,7 @@ export default function AddPicture({ file, layer, theme, onChoose, onAdd, onClos
         {picture && (
           <button
             type="button"
-            onClick={() => onAdd(joined ?? { ...details, src: shrinkPicture(picture.image, size), ...size, cols, rows })}
+            onClick={() => onAdd(joined ?? assetFrom(picture, details))}
             className={`${pill} bg-diwa-orange`}
           >
             <TbPlus size={20} />

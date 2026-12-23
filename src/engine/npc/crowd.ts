@@ -60,6 +60,8 @@ export const createCrowd = (town: Town, catalog: Catalog, frame: HTMLElement) =>
     draw(walker, part === 1 ? to.x + to.y : Math.max(from.x + from.y, to.x + to.y));
   };
 
+  walkers.forEach((walker) => draw(walker, walker.spot.x + walker.spot.y));
+
   return {
     tick: (seconds: number) =>
       walkers.forEach((walker, id) => {

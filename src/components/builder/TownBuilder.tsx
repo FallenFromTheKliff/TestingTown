@@ -6,12 +6,14 @@ import useCamera from "../../engine/input/useCamera";
 import TownMap from "../../engine/renderer/TownMap";
 import useBuilder from "../../hooks/useBuilder";
 import useWide from "../../hooks/useWide";
+import { useSettings } from "../../settings/performance";
 
 import type { Asset, Theme, Town } from "../../engine/contract/bundle";
 import type { Piece } from "../../engine/grid/joining";
 
 import ConfirmModal from "../ui/ConfirmModal";
 import AddPicture from "./AddPicture";
+import AddPictures from "./AddPictures";
 import BuilderHeader from "./BuilderHeader";
 import BuilderPanel from "./BuilderPanel";
 import BuilderTray from "./BuilderTray";
@@ -38,28 +40,16 @@ const badge =
 interface TownBuilderProps {
   town: Town;
   theme: Theme;
-  timing: boolean;
-  animated: boolean;
-  showArrows: boolean;
-  showTips: boolean;
   onSave: (town: Town) => void;
   onClose: () => void;
 }
 
-export default function TownBuilder({
-  town: savedTown,
-  theme,
-  timing,
-  animated,
-  showArrows,
-  showTips,
-  onSave,
-  onClose
-}: TownBuilderProps) {
+export default function TownBuilder({ town: savedTown, theme, onSave, onClose }: TownBuilderProps) {
   const builder = useBuilder({ town: savedTown, theme, onSave, onClose });
   const catalog = catalogOf(theme);
   const camera = useCamera();
   const wide = useWide();
+  const { arrows, speed } = useSettings();
   const {
     town,
     layer,
@@ -70,8 +60,9 @@ export default function TownBuilder({
     assetId,
     guiding,
     setGuiding,
-    file,
-    setFile,
+    files,
+    setFiles,
+    marked,
     joining,
     setJoining,
     question,
@@ -103,27 +94,27 @@ export default function TownBuilder({
         hidden={builder.hidden}
         armed={Boolean(tool)}
         selected={builder.selected}
+        marked={marked ?? undefined}
         ghost={builder.ghost}
         showGrid={builder.grid}
         snap={builder.snap}
         onObject={select}
         onTile={builder.handleTile}
         onJoin={builder.handleJoin}
-        onMove={move}
+        onMove={marked ? undefined : move}
         onBlocked={builder.setBlocked}
         onCancel={builder.cancel}
         className={`${mapPlace} ${asset ? "bottom-84" : "bottom-71"}`}
       />
-      {timing && <SpeedDisplay camera={camera} town={town} animated={animated} className={speedPlace} />}
-      <BuilderHeader builder={builder} showTips={showTips} />
+      {speed && <SpeedDisplay camera={camera} town={town} className={speedPlace} />}
+      <BuilderHeader builder={builder} />
       {!wide && <LayerStack builder={builder} />}
       {wide && !inPanel && <LayersBoard builder={builder} />}
-      {showArrows && (
+      {arrows && (
         <MapArrows
           camera={camera}
           town={town}
-          animated={animated}
-          className={`${arrowsPlace} ${asset ? "bottom-105" : "bottom-92"} ${timing ? arrowsBelowSpeed : ""}`}
+          className={`${arrowsPlace} ${asset ? "bottom-105" : "bottom-92"} ${speed ? arrowsBelowSpeed : ""}`}
         />
       )}
       <MapZoom camera={camera} className={`${zoomPlace} ${asset ? "max-md:bottom-91" : "max-md:bottom-78"}`} />
@@ -133,15 +124,24 @@ export default function TownBuilder({
       </p>
       {inPanel ? <BuilderPanel builder={builder} theme={theme} /> : <BuilderTray builder={builder} theme={theme} />}
       {guiding && <LayersGuide town={town} theme={theme} onClose={() => setGuiding(false)} />}
-      {file && (
+      {files.length === 1 && (
         <AddPicture
-          key={`${file.name}${file.lastModified}${file.size}`}
-          file={file}
+          key={`${files[0].name}${files[0].lastModified}${files[0].size}`}
+          file={files[0]}
           layer={layer}
           theme={theme}
-          onChoose={setFile}
-          onAdd={builder.addAsset}
-          onClose={() => setFile(null)}
+          onChoose={setFiles}
+          onAdd={(asset) => builder.addAssets([asset])}
+          onClose={() => setFiles([])}
+        />
+      )}
+      {files.length > 1 && (
+        <AddPictures
+          key={files.map(({ name, size }) => `${name}${size}`).join()}
+          files={files}
+          layer={layer}
+          onAdd={builder.addAssets}
+          onClose={() => setFiles([])}
         />
       )}
       {unscaled && (

@@ -10,6 +10,7 @@ import AssetList from "./AssetList";
 import BuilderTabs from "./BuilderTabs";
 import LayerIcon from "./LayerIcon";
 import MapSettings from "./MapSettings";
+import MarkedItems, { MarkButton, MarkTools } from "./MarkedItems";
 import PlacingTools, { FlipAndSnap } from "./PlacingTools";
 
 import type { Theme } from "../../engine/contract/bundle";
@@ -18,6 +19,7 @@ import type { Builder } from "../../hooks/useBuilder";
 const { pill, square } = townStyles;
 const layerButton =
   "flex h-16 w-full cursor-pointer flex-col items-center justify-center gap-0.5 rounded-xl bg-diwa-dark-blue/5 font-helvetica text-xs font-bold hover:bg-diwa-cyan/15 aria-pressed:bg-diwa-dark-blue aria-pressed:text-white";
+const cards = "mt-3 grid min-h-0 flex-1 auto-rows-max grid-cols-3 gap-2 overflow-y-auto px-5 pb-4 *:w-auto";
 const eyeButton =
   "mt-0.5 flex h-8 cursor-pointer items-center gap-1 rounded-full px-2 text-xs text-diwa-dark-blue/70 hover:bg-diwa-cyan/10";
 
@@ -113,7 +115,7 @@ function LayerButtons({ builder }: { builder: Builder }) {
 }
 
 export default function BuilderPanel({ builder, theme }: { builder: Builder; theme: Theme }) {
-  const { armed, tab, asset, status, save, leave } = builder;
+  const { armed, tab, asset, status, save, leave, marked } = builder;
 
   return (
     <aside aria-label="Builder" className="absolute inset-y-0 right-0 z-30 flex w-96 flex-col bg-white">
@@ -132,6 +134,15 @@ export default function BuilderPanel({ builder, theme }: { builder: Builder; the
       </div>
       {asset ? (
         <EditView builder={builder} />
+      ) : marked ? (
+        <>
+          <LayerButtons builder={builder} />
+          <h2 className="mt-4 border-t border-diwa-dark-blue/10 px-5 pt-4 font-helvetica text-xl font-bold">Select items</h2>
+          <MarkedItems builder={builder} theme={theme} cardStyle={cards} />
+          <div className="flex border-t border-diwa-dark-blue/10 p-4">
+            <MarkTools builder={builder} />
+          </div>
+        </>
       ) : (
         <>
           <LayerButtons builder={builder} />
@@ -142,10 +153,17 @@ export default function BuilderPanel({ builder, theme }: { builder: Builder; the
                 builder={builder}
                 theme={theme}
                 filterStyle="flex flex-wrap gap-2 px-5 pt-3"
-                cardStyle="mt-3 grid min-h-0 flex-1 auto-rows-max grid-cols-3 gap-2 overflow-y-auto px-5 pb-4 *:w-auto"
+                cardStyle={cards}
               />
               <div className="border-t border-diwa-dark-blue/10 p-4">
-                {armed ? <PlacingTools builder={builder} view="box" /> : <AddPictureButton builder={builder} className="w-full" />}
+                {armed ? (
+                  <PlacingTools builder={builder} view="box" />
+                ) : (
+                  <div className="flex gap-2.5 *:flex-1">
+                    <MarkButton builder={builder} />
+                    <AddPictureButton builder={builder} className="" />
+                  </div>
+                )}
               </div>
             </>
           ) : (

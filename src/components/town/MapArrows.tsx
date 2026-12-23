@@ -2,6 +2,7 @@ import { useEffect, useRef, type PointerEvent } from "react";
 import { TbArrowDown, TbArrowLeft, TbArrowRight, TbArrowUp } from "react-icons/tb";
 
 import { lookAside, lookFar, type Camera, type Direction } from "../../engine/input/camera";
+import { useSettings } from "../../settings/performance";
 
 import type { Town } from "../../engine/contract/bundle";
 
@@ -20,11 +21,11 @@ const arrows = [
 interface MapArrowsProps {
   camera: Camera;
   town: Town;
-  animated: boolean;
   className: string;
 }
 
-export default function MapArrows({ camera, town, animated, className }: MapArrowsProps) {
+export default function MapArrows({ camera, town, className }: MapArrowsProps) {
+  const { animations } = useSettings();
   const timer = useRef(0);
   const holding = useRef(false);
 
@@ -39,12 +40,12 @@ export default function MapArrows({ camera, town, animated, className }: MapArro
   const step = (way: Direction) =>
     camera.glide(
       (_now, end, screen) => lookAside(end, way, (way.x ? screen.width : screen.height) * STEP, town),
-      animated ? TAP_SPEED : Infinity,
+      animations ? TAP_SPEED : Infinity,
       true
     );
   const hold = (way: Direction) => {
     holding.current = true;
-    if (animated) return camera.glide((now) => lookFar(now, way, town), HOLD_SPEED);
+    if (animations) return camera.glide((now) => lookFar(now, way, town), HOLD_SPEED);
     step(way);
     timer.current = window.setTimeout(() => hold(way), (STEP / HOLD_SPEED) * 1000);
   };

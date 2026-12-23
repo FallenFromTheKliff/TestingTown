@@ -28,6 +28,7 @@ interface TownMapProps {
   hidden?: Record<number, boolean>;
   armed?: boolean;
   selected?: string | null;
+  marked?: ReadonlySet<string>;
   spotlight?: boolean;
   ghost?: Omit<Piece, "x" | "y"> | null;
   snap?: boolean;
@@ -56,6 +57,7 @@ export default function TownMap({
   hidden = none,
   armed = false,
   selected,
+  marked,
   spotlight = false,
   ghost,
   snap,
@@ -105,6 +107,11 @@ export default function TownMap({
   const focus = held ?? ghosts[0] ?? (layer ? objects.find(({ id }) => id === selected) : undefined);
   const focusSpot = focus && spotOf(catalog, focus, custom);
   const focusBlocked = focus && blockedBy(town, catalog, focus);
+  const tileOf = (object: Placement) => {
+    const { x, y, cols: wide, rows: deep } = spotOf(catalog, object, custom);
+    return outline(x, y, wide, deep);
+  };
+  const markedTiles = marked?.size ? objects.filter(({ id }) => marked.has(id)).map(tileOf).join("") : "";
   const lit = spotlight ? objects.find(({ id }) => id === selected) : undefined;
   const guest =
     visitor && spriteBox(catalog, { asset: "visitor", x: visitor.x, y: visitor.y }, { visitor: { ...visitorSize, src: visitor.src } });
@@ -112,7 +119,7 @@ export default function TownMap({
   const lookOf = ({ id, layer: level }: Placement) => {
     if (id.startsWith(" ghost")) return "ghost";
     if (held?.id === id && focusBlocked) return "blocked";
-    if (selected === id || held?.id === id) return "picked";
+    if (selected === id || held?.id === id || marked?.has(id)) return "picked";
     return layer && level !== layer ? "faded" : "plain";
   };
   const isActive = ({ id, asset, layer: level }: Placement) => {
@@ -159,6 +166,7 @@ export default function TownMap({
                   <path key={piece.id} d={outline(x, y, wide, deep)} strokeWidth="4" strokeLinejoin="round" className={focusTone} />
                 )
               })}
+              {marked?.size ? <path d={markedTiles} strokeWidth="4" strokeLinejoin="round" className={focusTone} /> : null}
               {focusSpot && (
                 <path
                   d={outline(focusSpot.x, focusSpot.y, focusSpot.cols, focusSpot.rows)}
@@ -193,6 +201,12 @@ export default function TownMap({
                     width={box.width + 8000}
                     height={box.height + 8000}
                     className="pointer-events-none fill-black/45 minimal:fill-black/15"
+                  />
+                  <path
+                    d={tileOf(lit)}
+                    strokeWidth="4"
+                    strokeLinejoin="round"
+                    className={`pointer-events-none hidden plain:inline ${focusTone}`}
                   />
                   <Sprite object={lit} catalog={catalog} custom={custom} look="picked" />
                 </>
