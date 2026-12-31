@@ -16,13 +16,13 @@ interface Villager { name: string; role: string; image: string; friends: string[
 const MAP_SIZE = 37;
 
 export const BUILDINGS: Record<string, Building> = {
-  textbook: { name: "Textbook", picture: "textbook", base: 42, icon: TbBook, tag: "Additional print materials", does: "Browse the print materials that go with the textbooks: worksheets, handouts and teacher aids. The textbooks themselves are not included.", heading: "FIND IT BY", crumbs: ["School year", "Grade level", "Subject"], x: 5, y: 2 },
+  textbook: { name: "Textbook", picture: "red", base: 42, icon: TbBook, tag: "Additional print materials", does: "Browse the print materials that go with the textbooks: worksheets, handouts and teacher aids. The textbooks themselves are not included.", heading: "FIND IT BY", crumbs: ["School year", "Grade level", "Subject"], x: 5, y: 2 },
   sem: { name: "SEM", picture: "blue", base: 42, icon: TbArticle, tag: "Magazine archive", does: "Read back issues of the SEM magazine, organized by school year, grade level and subject.", heading: "FIND IT BY", crumbs: ["School year", "Grade level", "Subject"], x: 30, y: 5, flip: true },
   genyo: { name: "Genyo", picture: "purple", icon: TbRobot, tag: "E-learning platform", does: "Genyo is the first learning management system for Philippine Basic Education. It opens on its own website.", heading: "MADE FOR", crumbs: ["Teaching and learning", "Assessment"], visit: true, x: 2, y: 18, flip: true },
   checkbox: { name: "Checkbox", picture: "yellow", icon: TbChecklist, tag: "Online assessment portal", does: "Practice until you master the major subject areas. Checkbox opens on its own website.", heading: "SUBJECTS", crumbs: ["Science", "Math", "English", "Filipino", "Araling Panlipunan"], visit: true, x: 17, y: 5, flip: true },
   training: { name: "Training Arena", picture: "magenta", base: 45, icon: TbSchool, tag: "Past webinars", does: "Watch recordings of past Diwa webinars whenever you like.", heading: "FIND IT BY", crumbs: ["Webinar"], x: 18, y: 30 },
   mind: { name: "Diwa Mind Games", picture: "green", icon: TbPuzzle, tag: "Brain games", does: "Play brain teasers and logic games made for learners across grade levels.", heading: "WHAT IS INSIDE", crumbs: ["Brain teasers", "Logic games"], x: 31, y: 17 },
-  sales: { name: "Sales Space", picture: "red", icon: TbTag, tag: "Sales team only", does: "Presentations of the different Diwa products, for use by the sales team.", heading: "FIND IT BY", crumbs: ["Product"], x: 5, y: 14 },
+  sales: { name: "Sales Space", picture: "red", base: 42, icon: TbTag, tag: "Sales team only", does: "Presentations of the different Diwa products, for use by the sales team.", heading: "FIND IT BY", crumbs: ["Product"], x: 5, y: 14 },
   desk: { name: "Teacher's Desk", picture: "blue", base: 42, icon: TbTable, tag: "Files for teachers", does: "Open the folders and files shared with teachers.", heading: "FIND IT BY", crumbs: ["Type", "Folder"], x: 5, y: 30 }
 };
 
@@ -48,40 +48,43 @@ const props: [string, string, number, number, number, number, number?][] = [
   ["bench", "Bench", 68, 1, 1, 20],
   ["fence", "Fence", 72, 1, 2, 22, -2],
   ["trash-bin", "Trash bin", 46, 1, 1, 8],
-  ["cone-yellow", "Yellow cone", 38, 1, 1, 9],
-  ["cone-red", "Red cone", 38, 1, 1, 9],
-  ["cone-black", "Black cone", 38, 1, 1, 9],
-  ["cone-blue", "Blue cone", 38, 1, 1, 9],
-  ["post-yellow", "Yellow post", 56, 1, 1, 6],
-  ["post-orange", "Orange post", 56, 1, 1, 6],
-  ["lamp-round", "Round lamp", 116, 1, 1, 5],
-  ["lamp-flat", "Flat lamp", 116, 1, 1, 5],
-  ["lamp-tapered", "Tapered lamp", 116, 1, 1, 5]
+  ["cone-yellow", "Cone 1", 38, 1, 1, 9],
+  ["cone-red", "Cone 2", 38, 1, 1, 9],
+  ["cone-black", "Cone 3", 38, 1, 1, 9],
+  ["cone-blue", "Cone 4", 38, 1, 1, 9],
+  ["post-yellow", "Post 1", 56, 1, 1, 6],
+  ["post-orange", "Post 2", 56, 1, 1, 6],
+  ["lamp-round", "Lamp 1", 116, 1, 1, 5],
+  ["lamp-flat", "Lamp 2", 116, 1, 1, 5],
+  ["lamp-tapered", "Lamp 3", 116, 1, 1, 5]
 ];
 
 const ground = (id: string, name: string, category: string, size = 64, file = `${id}-tile`): [string, Asset] => [id, { name, src: tileSrc(file), width: size, height: size, category, layer: 1 }];
 
 const people = [
-  ["boy-short-hair", "Boy with short hair"],
-  ["boy-swept-hair", "Boy with swept hair"],
-  ["boy-center-part", "Boy with center part"],
-  ["boy-center-part-glasses", "Boy with glasses"],
-  ["girl-long-hair", "Girl with long hair"],
-  ["girl-pigtails", "Girl with pigtails"],
-  ["girl-pigtails-glasses", "Girl with glasses"]
+  ["boy-swept-hair", "Boy 1"],
+  ["boy-center-part", "Boy 2"],
+  ["boy-center-part-glasses", "Boy 3"],
+  ["boy-short-hair", "Boy 4"],
+  ["girl-long-hair", "Girl 1"],
+  ["girl-pigtails", "Girl 2"],
+  ["girl-pigtails-glasses", "Girl 3"]
 ];
 
 const character = (name: string, src: string): Asset => ({ name, src, width: 84, height: 84, cols: 1, rows: 1, base: 10, category: "characters", layer: 2 });
 
-const ASSETS: Record<string, Asset> = Object.fromEntries([
+const GROUND: Record<string, Asset> = Object.fromEntries([
   ground("grass", "Grass", "tiles"),
   ground("sidewalk", "Sidewalk", "tiles"),
   ground("walkway", "Walkway", "tiles"),
   ground("road", "Road", "roads"),
-  ground("intersection", "Intersection", "roads", 128, "road-crosswalk-tile"),
+  ground("intersection", "Intersection", "roads", 128, "road-crosswalk-tile")
+]);
+
+const ASSETS: Record<string, Asset> = Object.fromEntries([
   ...Object.entries(BUILDINGS).map(([id, { name, picture, base = 48 }]) => [id, { name, src: `/assets/buildings/neobrutalist/${picture}.png`, width: 215, height: 215, cols: 3, rows: 3, base, category: "buildings", layer: 2 }]),
-  ["flower-bed", { name: "Flower bed", src: "/assets/decoration/neobrutalist/flower-bed.svg", width: 48, height: 48, base: 10, category: "decoration", layer: 3 }],
-  ["flower-bed-small", { name: "Small flower bed", src: "/assets/decoration/neobrutalist/flower-bed.svg", width: 36, height: 36, base: 8, category: "decoration", layer: 3 }],
+  ["flower-bed", { name: "Flower bed 1", src: "/assets/decoration/neobrutalist/flower-bed.svg", width: 48, height: 48, base: 10, category: "decoration", layer: 3 }],
+  ["flower-bed-small", { name: "Flower bed 2", src: "/assets/decoration/neobrutalist/flower-bed.svg", width: 36, height: 36, base: 8, category: "decoration", layer: 3 }],
   ...props.map(([id, name, size, cols, rows, base, shift]) => [id, { name, src: `/assets/decoration/neobrutalist/${id}.png`, width: size, height: size, cols, rows, base, shift, category: "decoration", layer: 3, joins: id === "fence" }]),
   ...people.map(([id, name]) => [id, character(name, `/assets/characters/neobrutalist/${id}.png`)])
 ]);
@@ -121,17 +124,25 @@ const minimalist: [string, string, number, number][] = [
   ["girl-pigtails-glasses", "characters/girl-pigtails-glasses", 84, 8]
 ];
 
-const redrawn = minimalist.map(([id, picture, size, base]) => {
+const redrawn: Record<string, Asset> = Object.fromEntries(minimalist.map(([id, picture, size, base]) => {
   const [kind, file] = picture.split("/");
   return [id, { ...ASSETS[id], src: `/assets/${kind}/minimalist/${file}.png`, width: size, height: size, base }];
-});
+}));
 
-export const catalog: Catalog = { assets: ASSETS, buildings: BUILDINGS, villagers: VILLAGERS };
-const minimalistCatalog: Catalog = { ...catalog, assets: { ...ASSETS, ...Object.fromEntries(redrawn) } };
+const named = (label: string, assets: Record<string, Asset>) => Object.fromEntries(Object.entries(assets).map(([id, asset]) => [id, { ...asset, name: `(${label}) ${asset.name}` }]));
+const coded = (design: string, assets: Record<string, Asset>) => Object.fromEntries(Object.entries(assets).map(([id, asset]) => [`${design}-${id}`, asset]));
+
+const neo = named("Neo", ASSETS);
+const min = named("Min", redrawn);
+const shared = { ...GROUND, ...coded("neo", neo), ...coded("min", min) };
+
+export const catalog: Catalog = { assets: { ...shared, ...neo }, buildings: BUILDINGS, villagers: VILLAGERS };
+const minimalistCatalog: Catalog = { ...catalog, assets: { ...shared, ...min } };
 
 export const catalogOf = (theme: Theme) => theme === "minimalist" ? minimalistCatalog : catalog;
 export const avatarOf = ({ id }: User, theme: Theme) => catalogOf(theme).assets[avatars[id % avatars.length]].src;
-export const BUILDER_ASSETS = Object.keys(ASSETS);
+export const BUILDER_ASSETS = [...Object.keys(GROUND), ...Object.keys(ASSETS).flatMap((id) => [`neo-${id}`, `min-${id}`])].filter((id) => id !== "min-boy-short-hair");
+export const plainName = (name: string) => name.replace(/^\((Neo|Min)\) /, "");
 export const tilesText = ({ cols, rows }: { cols: number; rows: number }) => `${cols} × ${rows} ${cols * rows === 1 ? "tile" : "tiles"}`;
 
 const scenery: [string, number, number, boolean?][] = [

@@ -15,7 +15,7 @@ export function MarkButton({ builder }: { builder: Builder }) {
   return (
     <button type="button" onClick={builder.startMarking} aria-label="Select many" className={`${pill} bg-white max-md:px-2.5! minimal:bg-diwa-dark-blue/5`}>
       <TbSelectAll size={20} />
-      <span className="max-md:hidden">SELECT MANY</span>
+      <span className="max-[52rem]:hidden minimal:md:inline">SELECT MANY</span>
     </button>
   )
 }

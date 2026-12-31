@@ -7,6 +7,7 @@ import { AddPictureButton } from "./AddPicture";
 import AssetDetails, { DeleteButton, LayerPicker, MovePads } from "./AssetDetails";
 import AssetList from "./AssetList";
 import BuilderTabs from "./BuilderTabs";
+import DesignToggle from "./DesignToggle";
 import LayerIcon from "./LayerIcon";
 import { LayerRows } from "./LayersBoard";
 import MapSettings from "./MapSettings";
@@ -146,6 +147,7 @@ export default function BuilderTray({ builder, theme }: { builder: Builder; them
                       <MarkTools builder={builder} />
                     ) : (
                       <>
+                        <DesignToggle builder={builder} className="flex" />
                         <MarkButton builder={builder} />
                         <AddPictureButton builder={builder} className="" />
                       </>

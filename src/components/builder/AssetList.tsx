@@ -3,6 +3,8 @@ import { assetOf } from "../../engine/grid/catalog";
 import { tileOf } from "../../engine/renderer/groundArt";
 import { pressedTone, townStyles } from "../../utils/styles";
 
+import DesignToggle from "./DesignToggle";
+
 import type { Theme } from "../../engine/contract/bundle";
 import type { Builder } from "../../hooks/useBuilder";
 
@@ -14,7 +16,7 @@ interface AssetListProps {
 }
 
 export default function AssetList({ builder, theme, filterStyle, cardStyle }: AssetListProps) {
-  const { town, layer, categories, category, setCategory, tool, arm } = builder;
+  const { town, layer, categories, category, setCategory, design, tool, arm } = builder;
   const { custom } = town;
   const catalog = catalogOf(theme);
   const isAdded = (id: string) => id.startsWith("custom-");
@@ -22,11 +24,13 @@ export default function AssetList({ builder, theme, filterStyle, cardStyle }: As
     .map((id) => ({ id, ...assetOf(catalog, id, custom) }))
     .filter((item) => (layer === 1) === (item.layer === 1))
     .filter((item) => category === "all" || (category === "custom" ? isAdded(item.id) : item.category === category))
+    .filter((item) => layer === 1 || category === "custom" || design === "both" || item.id.startsWith(design))
     .toSorted((a, b) => Number(b.layer === layer) - Number(a.layer === layer));
 
   return (
     <>
       <div className={filterStyle}>
+        <DesignToggle builder={builder} className="flex md:hidden" />
         {categories.map((item) => (
           <button
             key={item}
@@ -63,9 +67,9 @@ export default function AssetList({ builder, theme, filterStyle, cardStyle }: As
                 />
               </span>
             ) : (
-              <img src={item.src} alt="" draggable="false" className="size-19 object-contain" />
+              <img src={item.src} alt="" loading="lazy" draggable="false" className="size-19 object-contain" />
             )}
-            <b className="w-full truncate font-helvetica text-xs">{item.name.replace("Diwa ", "")}</b>
+            <b className="w-full truncate font-helvetica text-xs minimal:md:text-balance minimal:md:whitespace-normal">{item.name.replace("Diwa ", "")}</b>
             <span className="text-xs">{tilesText(item)}</span>
           </button>
         ))}

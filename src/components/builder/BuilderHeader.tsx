@@ -1,5 +1,6 @@
 import { TbArrowBackUp, TbArrowForwardUp, TbArrowRight, TbDeviceFloppy } from "react-icons/tb";
 
+import { kindOf } from "../../engine/grid/catalog";
 import { useSettings } from "../../settings/performance";
 import { townStyles } from "../../utils/styles";
 
@@ -16,7 +17,7 @@ const tipFor = ({ town, layer, tool, armed, asset, object, canSnap, snap, marked
   if (object && asset) return `Drag ${asset.name} to move it, or use the arrows`;
   if (armed?.layer === 1) return `${act} tiles to paint ${armed.name.toLowerCase()}`;
   if (armed) {
-    const hasPlus = canSnap && snap && town.objects.some((item) => item.asset === tool && item.layer === layer);
+    const hasPlus = tool && canSnap && snap && town.objects.some((item) => kindOf(item.asset) === kindOf(tool) && item.layer === layer);
     return hasPlus
       ? `${act} beside a plus sign to join, or drag from it to draw a row`
       : `${act} a free tile to place ${armed.name}${isTouch ? ", or hold to see it first" : ""}`;

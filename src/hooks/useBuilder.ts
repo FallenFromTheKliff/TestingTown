@@ -9,6 +9,8 @@ import useUnsavedGuard from "./useUnsavedGuard";
 
 import type { Command } from "../engine/history/commands";
 
+export type Design = "both" | "neo" | "min";
+
 interface Question {
   message: string;
   description: string;
@@ -41,6 +43,7 @@ export default function useBuilder({ town: savedTown, theme, onSave, onClose }: 
   const [offset, setOffset] = useState({ dx: 0, dy: 0 });
   const [selected, setSelected] = useState<string | null>(null);
   const [category, setCategory] = useState("all");
+  const [design, setDesign] = useState<Design>("both");
   const [tab, setTab] = useState<"add" | "map">("add");
   const [moving, setMoving] = useState(true);
   const [warning, setWarning] = useState("");
@@ -269,6 +272,8 @@ export default function useBuilder({ town: savedTown, theme, onSave, onClose }: 
     category,
     setCategory,
     categories,
+    design,
+    setDesign,
     alert,
     warning,
     setWarning,

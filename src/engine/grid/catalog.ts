@@ -10,7 +10,8 @@ export interface Catalog {
 
 const missing: Asset = { name: "Picture", src: "", width: 64, height: 64, category: "custom", layer: 2 };
 
-export const isBuilding = ({ buildings }: Catalog, code: string) => Object.hasOwn(buildings, code);
+export const kindOf = (code: string) => code.replace(/^(neo|min)-/, "");
+export const isBuilding = ({ buildings }: Catalog, code: string) => Object.hasOwn(buildings, kindOf(code));
 export const isVillager = ({ villagers }: Catalog, code: string) => Object.hasOwn(villagers, code);
 export const isKnown = ({ assets, villagers }: Catalog, code: string, custom: Custom = {}) =>
   [assets, villagers, custom].some((list) => Object.hasOwn(list, code));

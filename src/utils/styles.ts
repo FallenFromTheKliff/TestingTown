@@ -25,5 +25,5 @@ export const townStyles = {
   layerRow: `flex h-12 flex-1 cursor-pointer items-center gap-2.5 rounded-xl border-2 border-diwa-dark-blue/35 minimal:border-transparent px-2 text-left ${pressedTone} aria-pressed:brutal aria-pressed:brutal-offset-3 ${goldFocus}`,
   eye: `grid size-9.5 cursor-pointer place-items-center rounded-lg hover:bg-diwa-cyan/10 max-md:size-11 ${goldFocus}`,
   toggle: `flex min-h-9 w-full cursor-pointer items-center gap-2.5 rounded-md px-2 text-left text-sm hover:bg-diwa-cyan/10 max-md:min-h-11 max-md:text-base ${goldFocus}`,
-  assetCard: `flex w-28 shrink-0 cursor-pointer flex-col items-center gap-0.5 rounded-xl border-2 border-diwa-dark-blue/35 bg-white px-1 py-1.5 hover:bg-diwa-cyan/10 aria-pressed:border-diwa-dark-blue aria-pressed:bg-diwa-gold minimal:border minimal:border-diwa-dark-blue/15 minimal:aria-pressed:border-2 minimal:aria-pressed:border-diwa-cyan minimal:aria-pressed:bg-white ${goldFocus}`
+  assetCard: `flex w-max min-w-28 max-w-40 shrink-0 cursor-pointer flex-col items-center gap-0.5 rounded-xl border-2 border-diwa-dark-blue/35 bg-white px-1 py-1.5 hover:bg-diwa-cyan/10 aria-pressed:border-diwa-dark-blue aria-pressed:bg-diwa-gold minimal:border minimal:border-diwa-dark-blue/15 minimal:aria-pressed:border-2 minimal:aria-pressed:border-diwa-cyan minimal:aria-pressed:bg-white ${goldFocus}`
 };

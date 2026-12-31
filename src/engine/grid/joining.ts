@@ -1,5 +1,5 @@
 import type { Asset, Placement, Town } from "../contract/bundle";
-import { assetOf, footprintOf, joinTiles, lineOf, type Catalog, type Line } from "./catalog";
+import { assetOf, footprintOf, joinTiles, kindOf, lineOf, type Catalog, type Line } from "./catalog";
 import { blockedBy, placeObject } from "./edits";
 
 const OPEN_REACH = 1.25;
@@ -50,7 +50,7 @@ const linesOf = (town: Town, catalog: Catalog, { layer, except }: Pick<Kind, "la
       (object) =>
         object.layer === layer &&
         object.id !== except &&
-        (asset ? object.asset === asset : joinTiles(catalog, object.asset, town.custom))
+        (asset ? kindOf(object.asset) === kindOf(asset) : joinTiles(catalog, object.asset, town.custom))
     )
     .map((object) => lineOf(catalog, object, town.custom));
 

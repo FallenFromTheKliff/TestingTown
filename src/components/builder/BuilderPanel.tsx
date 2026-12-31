@@ -8,6 +8,7 @@ import { AddPictureButton } from "./AddPicture";
 import AssetDetails, { DeleteButton, MovePads } from "./AssetDetails";
 import AssetList from "./AssetList";
 import BuilderTabs from "./BuilderTabs";
+import DesignToggle from "./DesignToggle";
 import LayerIcon from "./LayerIcon";
 import MapSettings from "./MapSettings";
 import MarkedItems, { MarkButton, MarkTools } from "./MarkedItems";
@@ -19,7 +20,7 @@ import type { Builder } from "../../hooks/useBuilder";
 const { pill, square } = townStyles;
 const layerButton =
   "flex h-16 w-full cursor-pointer flex-col items-center justify-center gap-0.5 rounded-xl bg-diwa-dark-blue/5 font-helvetica text-xs font-bold hover:bg-diwa-cyan/15 aria-pressed:bg-diwa-dark-blue aria-pressed:text-white";
-const cards = "mt-3 grid min-h-0 flex-1 auto-rows-max grid-cols-3 gap-2 overflow-y-auto px-5 pb-4 *:w-auto";
+const cards = "mt-3 grid min-h-0 flex-1 auto-rows-max grid-cols-3 gap-2 overflow-y-auto px-5 pb-4 *:w-auto *:min-w-0";
 const eyeButton =
   "mt-0.5 flex h-8 cursor-pointer items-center gap-1 rounded-full px-2 text-xs text-diwa-dark-blue/70 hover:bg-diwa-cyan/10";
 
@@ -159,10 +160,13 @@ export default function BuilderPanel({ builder, theme }: { builder: Builder; the
                 {armed ? (
                   <PlacingTools builder={builder} view="box" />
                 ) : (
-                  <div className="flex gap-2.5 *:flex-1">
-                    <MarkButton builder={builder} />
-                    <AddPictureButton builder={builder} className="" />
-                  </div>
+                  <>
+                    <DesignToggle builder={builder} className="mb-2.5 flex" />
+                    <div className="flex gap-2.5 *:flex-1">
+                      <MarkButton builder={builder} />
+                      <AddPictureButton builder={builder} className="" />
+                    </div>
+                  </>
                 )}
               </div>
             </>

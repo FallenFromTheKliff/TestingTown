@@ -5,8 +5,8 @@ import { TbHammer } from "react-icons/tb";
 
 import { transitions } from "../animations/transitions";
 import { demoUser as user } from "../data/navInfo";
-import { BUILDINGS, avatarOf, catalogOf, loadTown } from "../data/townData";
-import { isBuilding, isVillager } from "../engine/grid/catalog";
+import { BUILDINGS, avatarOf, catalogOf, loadTown, plainName } from "../data/townData";
+import { isBuilding, isVillager, kindOf } from "../engine/grid/catalog";
 import { doorOf } from "../engine/grid/walking";
 import useCamera from "../engine/input/useCamera";
 import { anchorOnMap, spriteBox } from "../engine/renderer/projection";
@@ -61,7 +61,7 @@ export default function Home() {
   const isBuildingPicked = picked && isBuilding(catalog, picked.asset);
 
   const enter = (variants: Variants) => ({ variants, initial: animations ? "hidden" : false, animate: "visible" });
-  const nameOf = (object: Placement) => spriteBox(catalog, object, town?.custom).name;
+  const nameOf = (object: Placement) => plainName(spriteBox(catalog, object, town?.custom).name);
   const labelStyle = (object: Placement) => {
     if (!town) return {};
     const { left, bottom, height } = spriteBox(catalog, object, town.custom);
@@ -105,7 +105,7 @@ export default function Home() {
       className="pointer-events-none absolute inset-0"
     >
       {places.map((place) => {
-        const { icon: Icon } = BUILDINGS[place.asset];
+        const { icon: Icon } = BUILDINGS[kindOf(place.asset)];
         const isCurrent = place.id === picked?.id;
         const tone = isCurrent ? "z-1 bg-diwa-gold minimal:bg-diwa-dark-blue! minimal:text-white" : "bg-white";
         const shade = isBuildingPicked && !isCurrent ? "brightness-55 minimal:brightness-90" : "";
@@ -155,7 +155,7 @@ export default function Home() {
             className="inset-0 z-3 [--map-width:270cqw] md:[--map-width:150cqw] lg:[--map-width:98cqw]"
           >
             {picked && isBuildingPicked && (
-              <BuildingSign key={picked.id} id={picked.asset} name={nameOf(picked)} flipped={flipped} style={style} onClose={close} />
+              <BuildingSign key={picked.id} id={kindOf(picked.asset)} name={nameOf(picked)} flipped={flipped} style={style} onClose={close} />
             )}
             {picked && !isBuildingPicked && (
               <VillagerCard
